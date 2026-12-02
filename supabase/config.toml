@@ -1,0 +1,6 @@
+project_id = "zee-local"
+
+[functions.zee-sync]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/zee-sync/index.js"

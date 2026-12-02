@@ -1,0 +1,6 @@
+/node_modules/
+/.playwright-mcp/
+/dist/
+/backups/
+/supabase/.temp/
+/tests/fixtures/supabase-anonymized.json

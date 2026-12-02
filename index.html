@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-build="55e88dbc347f">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Zeiterfassung</title>
+  <link rel="icon" href="data:,">
   <meta name="theme-color" content="#16734b">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32,6 +33,12 @@
 
     * {
       box-sizing: border-box;
+    }
+    [hidden] { display: none !important; }
+    .summary .metric .summary-label-compact { display:none; }
+    @media(max-width:720px) {
+      .summary .metric .summary-label-compact { display:block; }
+      .summary .metric .summary-label-wide { display:none; }
     }
 
     body {
@@ -425,9 +432,14 @@
 
       .day-card-grid {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
       }
+      .day-card-grid > :last-child { grid-column:1 / -1; }
+      .mobile-field { min-width:0; }
+      .mobile-field .count-control { display:grid; grid-template-columns:30px minmax(0,1fr) 30px; gap:5px; }
+      .mobile-field .count-control input { min-width:0; width:100%; }
+      .mobile-field .count-control button { width:30px; min-width:0; }
 
       .mobile-field label {
         display: flex;
@@ -685,6 +697,30 @@
       .theme-toggle, .sticky-balance { display: none !important; }
       :root { color-scheme: light; }
     }
+
+    .worktime-panel, .preview-panel { padding: 14px; margin-bottom: 14px; }
+    .worktime-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .worktime-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-top:14px; }
+    .worktime-form label { display:grid; gap:6px; font-size:.85rem; font-weight:650; }
+    .worktime-form select { min-width:0; width:100%; padding:10px; border:1px solid var(--line-strong); border-radius:6px; background:var(--surface); color:var(--ink); font:inherit; }
+    .worktime-note { color:var(--muted); font-size:.85rem; margin:10px 0; }
+    .worktime-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .worktime-preview { overflow-x:auto; margin-top:12px; }
+    .worktime-preview table { min-width:380px; }
+    .day-overview { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:10px; text-align:left; }
+    .day-overview span { display:block; font-size:.72rem; color:var(--muted); }
+    .day-overview strong { display:block; font-size:.9rem; white-space:nowrap; }
+    .day-target-edit { grid-column:1 / -1; justify-self:start; padding:4px 8px; min-height:28px; font-size:.75rem; }
+    .period-day-hint { grid-column:1 / -1; }
+    .week-overview { padding:12px; font-size:.85rem; background:var(--accent-soft); }
+    .week-overview p { margin:6px 0 0; line-height:1.6; }
+    .settings { grid-template-columns:minmax(135px,.9fr) repeat(2,minmax(175px,1fr)) minmax(270px,1.3fr); }
+    .name-actions input { min-width:0; width:100%; }
+    .settings > .locked-note[hidden] { display:none; }
+    .summary .metric strong { overflow-wrap:anywhere; }
+    @media(max-width:920px) { .settings { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:720px) { .settings { grid-template-columns:1fr; } .toolbar-actions { grid-template-columns:repeat(2,minmax(0,1fr)); } .worktime-head { align-items:flex-start; } }
+    @media print { .preview-panel, .worktime-panel { display:none !important; } }
   </style>
 </head>
 <body>
@@ -692,7 +728,7 @@
     <header class="topbar">
       <h1>Zeiterfassung</h1>
       <div class="topbar-tools">
-        <div class="status" aria-live="polite"><span class="dot"></span><span id="saveStatus">RC7 · nicht angemeldet</span></div>
+        <div class="status" aria-live="polite"><span class="dot"></span><span id="saveStatus">V9 · nicht angemeldet</span></div>
         <button class="theme-toggle" id="themeToggle" type="button" title="Darstellung: Automatisch" aria-label="Darstellung: Automatisch"></button>
       </div>
     </header>
@@ -719,7 +755,7 @@
           <button class="btn primary" id="loadPersonData" type="button">Daten laden</button>
         </div>
       </div>
-      <p class="locked-note" id="userHint">Bitte Namen eingeben und Daten laden. Die Tagesliste erscheint erst nach erfolgreichem Laden.</p>
+      <p class="locked-note" id="userHint">Bitte Namen eingeben.</p>
 
       <div class="unit-box loaded-only">
         <label for="unitOneName">Einheit 1</label>
@@ -738,7 +774,7 @@
       </div>
 
       <div class="field loaded-only" id="periodField">
-        <label>Gesamtzeitraum</label>
+        <label>Gesamtzeitraum · ganze Monate</label>
         <div class="period">
           <div class="date-field">
             <input id="startDate" type="text" inputmode="numeric" maxlength="8" placeholder="TT.MM.JJ" autocomplete="off" aria-label="Startdatum, TT.MM.JJ">
@@ -760,10 +796,10 @@
 
     <section class="panel toolbar hidden" id="toolbarPanel" aria-label="Aktionen">
       <div class="range-actions">
-        <span class="view-month-label" id="viewMonthLabel"></span>
         <button class="btn" id="prevMonth" type="button" title="Vorheriger Monat">‹</button>
         <button class="btn primary" id="currentMonth" type="button">Aktueller Monat</button>
         <button class="btn" id="nextMonth" type="button" title="Nächster Monat">›</button>
+        <span class="view-month-label" id="viewMonthLabel"></span>
       </div>
       <div class="toolbar-actions">
         <button class="btn" id="exportData" type="button">Export</button>
@@ -810,7 +846,7 @@
         <div class="metric"><span class="summary-label-wide">Minuten im Monat</span><span class="summary-label-compact">Minuten</span><strong id="summaryMinutes">0 min</strong></div>
         <div class="metric"><span class="summary-label-wide">Überstunden im Monat</span><span class="summary-label-compact">Überstunden</span><strong id="summaryHours">0,00 h</strong></div>
       </div>
-      <div class="metric"><span>Überstunden im Gesamtzeitraum</span><strong id="summaryPeriodHours">0,00 h</strong></div>
+      <div class="metric"><span>Saldo im Gesamtzeitraum</span><strong id="summaryPeriodHours">0,00 h</strong></div>
     </section>
 
     <section class="panel table-wrap hidden" id="tablePanel" aria-label="Tagesliste">
@@ -820,7 +856,7 @@
             <th>Datum</th>
             <th id="unitOneHeader">Einheit 1</th>
             <th id="unitTwoHeader">Einheit 2</th>
-            <th>Summe Tag</th>
+            <th>Tagesübersicht</th>
             <th>Notiz</th>
           </tr>
         </thead>
@@ -858,18 +894,23 @@
     </article>
   </template>
 
+  <script src="worktime.4487bca2bbbe.js"></script>
   <script>
     (function () {
       "use strict";
 
-      var storageKey = "zeiterfassung-einzeldatei-v2";
+      var localPreview = window.location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+      var isolatedSync = localPreview && /^https?:$/.test(location.protocol) && new URLSearchParams(location.search).get('previewSync') === '1';
+      var offlinePreview = localPreview && !isolatedSync;
+      var storageKey = isolatedSync ? 'zee-isolated-preview-v1' : localPreview ? "zee-preview-v3" : "zeiterfassung-einzeldatei-v2";
+      var lastNameKey = localPreview ? "zee-preview-name" : "zee-last-name";
       var legacyStorageKey = "zeiterfassung-einzeldatei-v1";
-      var accessStorageKey = "zee-access-code";
+      var accessStorageKey = localPreview ? 'zee-preview-access-code' : "zee-access-code";
       var themeStorageKey = "zeiterfassung-theme";
       var themePreference = loadThemePreference();
       var systemThemeQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-      var syncEndpoint = "https://bmhjcocglkaqrwmtwiug.supabase.co/functions/v1/zee-sync";
-      var appVersion = "RC7";
+      var syncEndpoint = isolatedSync ? '/api/sync' : "https://bmhjcocglkaqrwmtwiug.supabase.co/functions/v1/zee-sync";
+      var appVersion = "V9";
       var dayFormatter = new Intl.DateTimeFormat("de-DE", { weekday: "short" });
       var dateFormatter = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
       var monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
@@ -890,15 +931,16 @@
       state.viewMonth = getMonthRange(parseIsoDate(state.viewMonth)).start;
 
       var sync = {
-        accessCode: sessionStorage.getItem(accessStorageKey) || "",
-        role: null,
-        person: null,
-        loaded: false,
+        accessCode: offlinePreview ? "" : (sessionStorage.getItem(accessStorageKey) || ""),
+        role: offlinePreview ? "user" : null,
+        person: offlinePreview ? { id: "local-preview", display_name: state.name || "Beispiel" } : null,
+        loaded: offlinePreview,
         saveTimer: null,
         chefRows: []
       };
 
       var els = {
+        accessPanel: document.getElementById("accessPanel"),
         accessCode: document.getElementById("accessCode"),
         unlockAccess: document.getElementById("unlockAccess"),
         lockAccess: document.getElementById("lockAccess"),
@@ -957,6 +999,29 @@
         importFile: document.getElementById("importFile"),
         printPage: document.getElementById("printPage")
       };
+      els.lockAccess.textContent = 'Abmelden';
+      els.themeToggle.after(els.lockAccess);
+
+      if (offlinePreview) {
+        state.name = state.name || "Beispiel";
+        var previewSeeded = Boolean(localStorage.getItem(storageKey));
+        if (!previewSeeded) {
+          var previewDate = toIsoDate(new Date());
+          state.entries = {};
+          state.entries[previewDate] = {
+            unitOne: 0,
+            unitTwo: 1,
+            unitOneName: state.unitOneName,
+            unitOneMinutes: numberOrZero(state.unitOneMinutes) || 25,
+            unitTwoName: state.unitTwoName,
+            unitTwoMinutes: numberOrZero(state.unitTwoMinutes) || 60,
+            note: "",
+            version: 1
+          };
+
+        }
+        saveState();
+      }
 
 
       function resetLoadedPerson(preserveName) {
@@ -1002,18 +1067,29 @@
         var isChef = mode === "chef";
         var isUserName = mode === "user-name";
         var isUserLoaded = mode === "user-loaded";
+        var setupRequired = isUserLoaded && !((state.worktime && state.worktime.rules) || []).length;
+        var showApp = isUserLoaded && !setupRequired;
 
         setVisible(els.syncBanner, isUserName);
-        setVisible(els.settingsPanel, isUserName || isUserLoaded);
-        setVisible(els.toolbarPanel, isUserLoaded);
-        setVisible(els.summaryPanel, isUserLoaded);
-        setVisible(els.tablePanel, isUserLoaded);
-        setVisible(els.mobileRows, isUserLoaded);
-        setVisible(els.stickyBalance, isUserLoaded);
+        setVisible(els.accessPanel, !offlinePreview && isLocked);
+        setVisible(els.lockAccess, !offlinePreview && Boolean(sync.role) && !setupRequired);
+        setVisible(els.loadPersonData, isUserName);
+        setVisible(els.userHint, isUserName);
+        setVisible(document.getElementById("worktimePanel"), isUserLoaded);
+        setVisible(document.getElementById("previewPanel"), offlinePreview && !setupRequired);
+        setVisible(document.getElementById('editWorktime'), !setupRequired);
+        setVisible(document.getElementById('cancelWorktime'), !setupRequired);
+        setVisible(els.saveStatus.parentElement, !setupRequired);
+        setVisible(els.settingsPanel, isUserName || showApp);
+        setVisible(els.toolbarPanel, showApp);
+        setVisible(els.summaryPanel, showApp);
+        setVisible(els.tablePanel, showApp);
+        setVisible(els.mobileRows, showApp);
+        setVisible(els.stickyBalance, showApp);
         setVisible(els.chefPanel, isChef);
 
         document.querySelectorAll(".loaded-only").forEach(function (element) {
-          setVisible(element, isUserLoaded);
+          setVisible(element, showApp);
         });
 
         if (els.importData) {
@@ -1031,13 +1107,13 @@
           if (els.userHint) els.userHint.textContent = "";
           setStatus("Chef-Zugang aktiv");
         } else if (isUserName) {
-          if (els.syncBanner) els.syncBanner.textContent = "Nutzer-Zugang aktiv. Bitte Namen eingeben und Daten laden.";
-          if (els.userHint) els.userHint.textContent = "Bitte Namen eingeben und Daten laden. Die Tagesliste erscheint erst nach erfolgreichem Laden.";
-          setStatus("Nutzer-Zugang aktiv · keine Person geladen");
+          if (els.syncBanner) els.syncBanner.textContent = "Bitte Namen eingeben.";
+          if (els.userHint) els.userHint.textContent = "";
+          setStatus("Bitte Namen eingeben");
         } else {
           if (els.syncBanner) els.syncBanner.textContent = "";
           if (els.userHint) els.userHint.textContent = "Aktiver Name: " + state.name + ".";
-          setStatus("Person geladen · " + state.name);
+
         }
       }
 
@@ -1047,6 +1123,7 @@
         element.hidden = !shouldShow;
       }
 
+      initWorktime();
       hydrateForm();
       bindEvents();
       applyTheme();
@@ -1059,13 +1136,15 @@
       }
 
       function hydrateForm() {
-        els.personName.value = state.name || localStorage.getItem("zee-last-name") || "";
+        els.personName.value = state.name || localStorage.getItem(lastNameKey) || "";
         els.unitOneName.value = state.unitOneName || "Einheit 1";
         els.unitOneMinutes.value = numberOrZero(state.unitOneMinutes);
         els.unitTwoName.value = state.unitTwoName || "Einheit 2";
         els.unitTwoMinutes.value = numberOrZero(state.unitTwoMinutes);
         state.startDate = state.startDate || defaultRange.start;
         state.endDate = state.endDate || defaultRange.end;
+        state.startDate = getMonthRange(parseIsoDate(state.startDate)).start;
+        state.endDate = getMonthRange(parseIsoDate(state.endDate)).end;
         els.startDate.value = formatDateInput(state.startDate);
         els.endDate.value = formatDateInput(state.endDate);
         els.startDatePicker.value = state.startDate;
@@ -1122,7 +1201,16 @@
 
         els.personName.addEventListener("input", function () {
           state.name = els.personName.value.trim();
-          localStorage.setItem("zee-last-name", state.name);
+          localStorage.setItem(lastNameKey, state.name);
+          if (offlinePreview) {
+            sync.person = { id: "local-preview", display_name: state.name };
+            saveState();
+            render();
+            setLockedState();
+            return;
+          }
+          clearTimeout(sync.saveTimer);
+          state.worktime = { rules:[], revision:0 };
           sync.loaded = false;
           sync.person = null;
           state.entries = {};
@@ -1168,7 +1256,8 @@
           }
           setLockedState();
           if (result.role === "user") {
-            setStatus("Nutzer-Zugang aktiv. Bitte Namen eingeben und Daten laden.");
+            if (els.personName.value.trim()) await loadPersonData();
+            else { setStatus("Bitte Namen eingeben"); els.personName.focus(); }
           } else if (previousRole && previousRole !== result.role) {
             setStatus("Zugang gewechselt. Anzeige wurde geleert.");
           }
@@ -1194,9 +1283,8 @@
         state.entries = {};
         sessionStorage.removeItem(accessStorageKey);
         els.accessCode.value = "";
-        els.personName.value = "";
+        els.personName.value = localStorage.getItem(lastNameKey) || "";
         state.name = "";
-        localStorage.removeItem("zee-last-name");
         resetChefView();
         saveState();
         render();
@@ -1220,7 +1308,7 @@
         sync.person = null;
         render();
         setLockedState();
-        setStatus("Name wird in Supabase geprüft ...");
+        setStatus("Daten werden geladen …");
         try {
           var resolved = await callSync("resolvePerson", { displayName: state.name, create: false });
           if (resolved.status === "missing") {
@@ -1244,14 +1332,15 @@
           var result = await callSync("loadPerson", { displayName: resolved.person.display_name });
           sync.person = result.person;
           sync.loaded = true;
+          state.worktime = result.worktime || { rules: [] };
           state.name = result.person.display_name;
-          localStorage.setItem("zee-last-name", state.name);
+          localStorage.setItem(lastNameKey, state.name);
           state.entries = {};
           mergeRemoteEntries(result.entries || []);
           hydrateForm();
           saveState();
           render();
-          setStatus("Daten für " + state.name + " geladen.");
+          setStatus("Geladen");
           setLockedState();
         } catch (error) {
           console.error(error);
@@ -1266,8 +1355,7 @@
 
       async function loadChefOverview() {
         if (sync.role !== "chef") return;
-        var from = parseDateInput(els.chefFrom.value) || state.startDate || defaultRange.start;
-        var to = parseDateInput(els.chefTo.value) || state.endDate || defaultRange.end;
+        var range = getChefRange(), from = range.from, to = range.to;
         els.chefContent.textContent = "Chef-Übersicht wird geladen ...";
         try {
           var result = await callSync("chefOverview", { from: from, to: to });
@@ -1284,14 +1372,14 @@
           els.chefContent.textContent = "Keine Daten im gewählten Zeitraum.";
           return;
         }
-        var html = '<table class="chef-table"><thead><tr><th>Name</th><th>Einheiten</th><th>Minuten</th><th>Stunden</th><th>Details</th></tr></thead><tbody>';
+        var html = '<table class="chef-table"><thead><tr><th>Name</th><th>Erfasst</th><th>Soll</th><th>Saldo</th><th>Details</th></tr></thead><tbody>';
         result.people.forEach(function (person) {
           var displayName = person.displayName || person.display_name || "-";
           html += '<tr>'
             + '<td>' + escapeHtml(displayName) + '</td>'
-            + '<td>' + String(person.totalUnits || 0) + '</td>'
-            + '<td>' + String(person.totalMinutes || 0) + ' min</td>'
-            + '<td>' + escapeHtml(person.totalFormatted || formatHours(person.totalMinutes || 0)) + ' h</td>'
+            + '<td>' + formatHours(person.actualMinutes == null ? person.totalMinutes || 0 : person.actualMinutes) + ' h</td>'
+            + '<td>' + (person.targetMinutes == null ? '–' : formatHours(person.targetMinutes) + ' h') + '</td>'
+            + '<td>' + escapeHtml(person.balanceMinutes == null ? 'Unvollständig' : signedHours(person.balanceMinutes)) + '</td>'
             + '<td><button class="link-button chef-detail-button" type="button" data-person-id="' + escapeHtml(person.id || "") + '">Anzeigen</button></td>'
             + '</tr>';
         });
@@ -1306,8 +1394,7 @@
 
       async function loadChefPersonDetails(personId) {
         if (sync.role !== "chef" || !personId) return;
-        var from = parseDateInput(els.chefFrom.value) || state.startDate || defaultRange.start;
-        var to = parseDateInput(els.chefTo.value) || state.endDate || defaultRange.end;
+        var range = getChefRange(), from = range.from, to = range.to;
         els.chefContent.textContent = "Details werden geladen ...";
         try {
           var result = await callSync("chefPersonDetails", { personId: personId, from: from, to: to });
@@ -1321,25 +1408,38 @@
       function renderChefPersonDetails(result) {
         var person = result.person || {};
         var entries = result.entries || [];
+        var summary = result.summary || {};
+        var byDate = Object.fromEntries(entries.map(function (entry) { return [entry.work_date,entry]; }));
         var totalMinutes = entries.reduce(function (sum, entry) {
           return sum + numberOrZero(entry.unit_one_count) * numberOrZero(entry.unit_one_minutes) + numberOrZero(entry.unit_two_count) * numberOrZero(entry.unit_two_minutes);
         }, 0);
         var html = '<div class="chef-detail-header">'
           + '<div><p class="chef-detail-title">Details: ' + escapeHtml(person.display_name || person.displayName || "-") + '</p>'
-          + '<span class="day-muted">' + escapeHtml(result.from || "") + ' bis ' + escapeHtml(result.to || "") + ' · ' + entries.length + ' Tageszeilen · ' + formatHours(totalMinutes) + ' h</span></div>'
+          + '<span class="day-muted">' + escapeHtml(formatDateLabel(result.from)) + ' bis ' + escapeHtml(formatDateLabel(result.to)) + ' · Erfasst: ' + formatHours(summary.actualMinutes == null ? totalMinutes : summary.actualMinutes) + ' h · Saldo: ' + escapeHtml(summary.balanceMinutes == null ? 'Unvollständig' : signedHours(summary.balanceMinutes)) + '</span></div>'
           + '<button class="btn" id="chefBackToOverview" type="button">Zurück zur Übersicht</button>'
           + '</div>';
+        if (Array.isArray(summary.months)) {
+          html += '<table class="chef-table"><thead><tr><th>Monat</th><th>Erfasst</th><th>Soll</th><th>Saldo</th></tr></thead><tbody>';
+          summary.months.forEach(function (month) {
+            html += '<tr><td>' + escapeHtml(monthFormatter.format(parseIsoDate(month.month + '-01'))) + '</td><td>' + formatHours(month.actual) + ' h</td><td>' + (month.target == null ? '–' : formatHours(month.target) + ' h') + '</td><td>' + escapeHtml(month.balance == null ? 'Unvollständig' : signedHours(month.balance)) + '</td></tr>';
+          });
+          html += '</tbody></table>';
+        }
+        if (((result.worktime && result.worktime.rules) || []).some(function (rule) { return rule.mode === 'work' && rule.targetMode === 'weekly'; })) html += '<p class="worktime-note">Wochen zählen zum Monat ihres Montags. Monatswerte können deshalb Stunden benachbarter Monate enthalten.</p>';
         if (!entries.length) {
           html += '<div class="empty">Keine Tagesdaten im gewählten Zeitraum.</div>';
         } else {
-          html += '<table class="chef-table"><thead><tr><th>Datum</th><th>Einheit 1</th><th>Einheit 2</th><th>Summe</th><th>Notiz</th></tr></thead><tbody>';
+          html += '<table class="chef-table"><thead><tr><th>Datum</th><th>Einheit 1</th><th>Einheit 2</th><th>Erfasst</th><th>Soll</th><th>Saldo</th><th>Notiz</th></tr></thead><tbody>';
           entries.forEach(function (entry) {
             var minutes = numberOrZero(entry.unit_one_count) * numberOrZero(entry.unit_one_minutes) + numberOrZero(entry.unit_two_count) * numberOrZero(entry.unit_two_minutes);
+            var daily = Worktime.day(byDate, result.worktime || {rules:[]}, entry.work_date, remoteEntryMinutes, toIsoDate(new Date()));
             html += '<tr>'
               + '<td>' + escapeHtml(formatDateLabel(entry.work_date)) + '</td>'
               + '<td>' + escapeHtml(entry.unit_one_name || "Einheit 1") + ': ' + String(numberOrZero(entry.unit_one_count)) + ' × ' + String(numberOrZero(entry.unit_one_minutes)) + ' min</td>'
               + '<td>' + escapeHtml(entry.unit_two_name || "Einheit 2") + ': ' + String(numberOrZero(entry.unit_two_count)) + ' × ' + String(numberOrZero(entry.unit_two_minutes)) + ' min</td>'
               + '<td>' + escapeHtml(formatHours(minutes)) + ' h</td>'
+              + '<td>' + (daily.target == null ? '–' : formatHours(daily.target) + ' h') + '</td>'
+              + '<td>' + escapeHtml(daily.balance == null ? '–' : signedHours(daily.balance)) + '</td>'
               + '<td>' + escapeHtml(entry.note || "") + '</td>'
               + '</tr>';
           });
@@ -1357,10 +1457,24 @@
 
       function exportChefCsv() {
         var rows = sync.chefRows || [];
-        var csv = "Name;Einheiten;Minuten;Stunden\n" + rows.map(function (row) {
-          return [row.displayName || "", row.totalUnits || 0, row.totalMinutes || 0, row.totalFormatted || formatHours(row.totalMinutes || 0)].map(csvCell).join(";");
+        var csv = "Name;Erfasst (h);Soll (h);Saldo (h)\n" + rows.map(function (row) {
+          return [row.displayName || "", formatHours(row.actualMinutes == null ? row.totalMinutes || 0 : row.actualMinutes), row.targetMinutes == null ? '' : formatHours(row.targetMinutes), row.balanceMinutes == null ? 'Unvollständig' : (row.balanceMinutes / 60).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})].map(csvCell).join(";");
         }).join("\n");
         downloadText("zee-chef-uebersicht.csv", csv, "text/csv;charset=utf-8");
+      }
+
+      function getChefRange() {
+        var start = parseDateInput(els.chefFrom.value) || state.startDate || defaultRange.start;
+        var end = parseDateInput(els.chefTo.value) || state.endDate || defaultRange.end;
+        if (start > end) { var swap = start; start = end; end = swap; }
+        var range = {from:getMonthRange(parseIsoDate(start)).start,to:getMonthRange(parseIsoDate(end)).end};
+        els.chefFrom.value = formatDateInput(range.from); els.chefTo.value = formatDateInput(range.to);
+        els.chefFromPicker.value = range.from; els.chefToPicker.value = range.to;
+        return range;
+      }
+
+      function remoteEntryMinutes(entry) {
+        return numberOrZero(entry.unit_one_count) * numberOrZero(entry.unit_one_minutes) + numberOrZero(entry.unit_two_count) * numberOrZero(entry.unit_two_minutes);
       }
 
       function syncFormState() {
@@ -1369,19 +1483,20 @@
         state.unitOneMinutes = numberOrZero(els.unitOneMinutes.value);
         state.unitTwoName = els.unitTwoName.value.trim() || "Einheit 2";
         state.unitTwoMinutes = numberOrZero(els.unitTwoMinutes.value);
-        var previousStartDate = state.startDate;
         var startDate = parseDateInput(els.startDate.value);
         var endDate = parseDateInput(els.endDate.value);
         if (startDate) {
-          state.startDate = startDate;
+          state.startDate = getMonthRange(parseIsoDate(startDate)).start;
+          els.startDate.value = formatDateInput(state.startDate);
           els.startDatePicker.value = startDate;
-          if (startDate !== previousStartDate) state.viewMonth = getMonthRange(parseIsoDate(startDate)).start;
+
         }
         if (endDate) {
-          state.endDate = endDate;
+          state.endDate = getMonthRange(parseIsoDate(endDate)).end;
+          els.endDate.value = formatDateInput(state.endDate);
           els.endDatePicker.value = endDate;
         }
-        localStorage.setItem("zee-last-name", state.name);
+        localStorage.setItem(lastNameKey, state.name);
 
         if (state.startDate && state.endDate && state.startDate > state.endDate) {
           state.endDate = state.startDate;
@@ -1422,12 +1537,15 @@
           totals.unitTwo += entry.unitTwo;
           totals.minutes += dayMinutes;
 
+          var rule = Worktime.ruleFor(state.worktime, iso.slice(0,7));
+          if (rule && rule.mode === 'work' && rule.targetMode === 'weekly' && (index === 0 || Worktime.weekBounds(iso).start === iso)) renderWeekOverview(iso);
+
           renderTableRow(iso, entry, dayMinutes);
           renderMobileCard(iso, entry, dayMinutes);
 
           var next = days[index + 1];
           if (!next || iso.slice(0, 7) !== next.slice(0, 7)) {
-            renderMonthBreak(iso, days);
+            // The month balance is shown in the summary and fixed footer.
           }
         });
 
@@ -1443,7 +1561,7 @@
         cells[0].innerHTML = escapeHtml(dateFormatter.format(date)) + '<span class="day-muted">' + escapeHtml(dayFormatter.format(date)) + '</span>';
         cells[1].appendChild(createCounter(iso, "unitOne", entry.unitOne));
         cells[2].appendChild(createCounter(iso, "unitTwo", entry.unitTwo));
-        cells[3].textContent = formatHours(dayMinutes) + " h";
+        cells[3].appendChild(createDayOverview(iso));
         cells[4].appendChild(createNoteInput(iso, entry.note));
 
         els.entryRows.appendChild(row);
@@ -1460,11 +1578,59 @@
         title.textContent = dateFormatter.format(date);
         muted.textContent = dayFormatter.format(date);
         total.textContent = formatHours(dayMinutes) + " h";
+        var dayRule = Worktime.ruleFor(state.worktime, iso.slice(0,7));
+        if (dayRule && dayRule.mode === 'work') {
+          total.hidden = true;
+          card.querySelector('.day-card-head').after(createDayOverview(iso));
+        }
 
         grid.appendChild(createMobileField(state.unitOneName, state.unitOneMinutes, createCounter(iso, "unitOne", entry.unitOne)));
         grid.appendChild(createMobileField(state.unitTwoName, state.unitTwoMinutes, createCounter(iso, "unitTwo", entry.unitTwo)));
         grid.appendChild(createMobileNote(iso, entry.note));
         els.mobileRows.appendChild(card);
+      }
+
+      function createDayOverview(iso) {
+        var result = Worktime.day(state.entries, state.worktime, iso, calculateEntryMinutes, toIsoDate(new Date()));
+        var box = document.createElement('div'); box.className = 'day-overview';
+        if (result.mode !== 'work') {
+          box.textContent = result.future ? 'Geplant' : formatHours(result.actual) + ' h';
+          return box;
+        }
+        var rule = Worktime.ruleFor(state.worktime, iso.slice(0,7));
+        if (rule.targetMode !== 'daily') {
+          var actual = document.createElement('div'), label = document.createElement('span'), value = document.createElement('strong'), hint = document.createElement('span');
+          label.textContent = 'Erfasst'; value.textContent = result.future ? 'Geplant' : formatHours(result.actual) + ' h';
+          actual.appendChild(label); actual.appendChild(value); box.appendChild(actual);
+          hint.className = 'period-day-hint'; hint.textContent = rule.targetMode === 'weekly' ? 'Soll und Saldo in der Wochenübersicht' : 'Soll und Saldo in den Monatswerten';
+          box.appendChild(hint); return box;
+        }
+        [['Erfasst', result.future ? '–' : formatHours(result.actual) + ' h'], ['Soll', result.target === null ? 'Fehlt' : formatHours(result.target) + ' h'], ['Saldo', result.future ? 'Geplant' : result.balance === null ? '–' : signedHours(result.balance)]].forEach(function (item) {
+          var metric = document.createElement('div'), label = document.createElement('span'), value = document.createElement('strong');
+          label.textContent = item[0]; value.textContent = item[1]; metric.appendChild(label); metric.appendChild(value); box.appendChild(metric);
+        });
+        var edit = document.createElement('button'); edit.className = 'btn day-target-edit'; edit.type = 'button'; edit.textContent = 'Soll ändern';
+        edit.setAttribute('aria-label', 'Sollstunden für ' + formatDateInput(iso) + ' ändern');
+        edit.onclick = function () {
+          openWorktime(); document.getElementById('changeKind').value = 'correction'; updateWorktimeStart();
+          document.getElementById('targetSection').dataset.open = 'true'; updateTargetFields();
+          document.getElementById('overrideDate').value = formatDateInput(iso);
+          document.getElementById('overrideHours').value = result.target === null ? '' : String(result.target / 60).replace('.', ',');
+          document.getElementById('overrideHours').focus();
+        };
+        box.appendChild(edit); return box;
+      }
+
+      function renderWeekOverview(iso) {
+        var week = Worktime.week(state.entries, state.worktime, iso, calculateEntryMinutes, toIsoDate(new Date()));
+        var today = toIsoDate(new Date());
+        var caption = formatDateInput(week.start) + ' – ' + formatDateInput(week.end);
+        caption += ' · zählt zu ' + monthFormatter.format(parseIsoDate(week.start));
+        var values = (week.start > today ? 'Geplant' : 'Erfasst: ' + formatHours(week.actual) + ' h') + ' · Soll: ' + (week.target === null ? 'Fehlt' : formatHours(week.target) + ' h') + ' · ' + (week.start > today ? 'Saldo: –' : (week.end >= today ? 'Saldo bisher: ' : 'Saldo: ') + (week.balance === null ? '–' : signedHours(week.balance)));
+        var row = document.createElement('tr'), cell = document.createElement('td');
+        cell.colSpan = 5; row.className = 'week-overview'; cell.textContent = 'Woche ' + caption + ' · ' + values; row.appendChild(cell); els.entryRows.appendChild(row);
+        var card = document.createElement('div'); card.className = 'panel week-overview';
+        var title = document.createElement('strong'), detail = document.createElement('p'); title.textContent = 'Woche ' + caption; detail.textContent = values; card.appendChild(title); card.appendChild(detail); els.mobileRows.appendChild(card);
       }
 
       function renderMonthBreak(iso, allDays) {
@@ -1498,7 +1664,269 @@
         els.summaryPeriodHours.textContent = formatHours(getPeriodMinutes(state.startDate, state.endDate)) + " h";
         els.viewMonthLabel.textContent = monthFormatter.format(parseIsoDate(state.viewMonth));
         els.stickyBalanceHours.textContent = formatHours(totals.minutes) + " h";
-        els.stickyBalanceLabel.textContent = "Überstunden im " + monthFormatter.format(parseIsoDate(state.viewMonth));
+        renderWorktimeSummary();
+      }
+
+      function signedHours(minutes) {
+        return (minutes < 0 ? '−' : minutes > 0 ? '+' : '') + (Math.abs(minutes) / 60).toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' h';
+      }
+
+      function meaningfulDates() {
+        return Object.keys(state.entries).filter(function (day) { var e = state.entries[day]; return e.unitOne > 0 || e.unitTwo > 0 || e.note; }).sort();
+      }
+
+      function initWorktime() {
+        state.worktime = state.worktime || { rules: [] };
+        var host = document.createElement('section');
+        host.id = 'worktimePanel'; host.className = 'panel worktime-panel hidden';
+        host.innerHTML = '<div class="worktime-head"><strong>Arbeitszeit</strong><button class="btn" id="editWorktime" type="button">Einstellungen</button></div>' +
+          '<p class="worktime-note" id="worktimeHint"></p><div id="worktimeEditor" hidden>' +
+          '<form id="worktimeForm"><p id="setupQuestion"></p><div class="worktime-form">' +
+          '<label>Erfassung<select id="workMode" required><option value="">Bitte wählen</option><option value="work">Gesamte Arbeitszeit</option><option value="overtime">Nur Überstunden</option></select></label>' +
+          '<label id="changeKindField">Änderung<select id="changeKind"><option value="forward">Ab Monat ändern</option><option value="correction">Vergangene Angaben korrigieren</option></select></label>' +
+          '<label>Gültig ab Monat · automatisch<input id="workFrom" type="text" readonly aria-describedby="workFromHint"></label></div>' +
+          '<p class="worktime-note" id="workFromHint"></p>' +
+          '<p class="worktime-note" id="modeHint"></p><button class="btn primary" id="toTargets" type="button">Weiter zu Sollstunden</button>' +
+          '<fieldset id="targetSection" hidden><legend>Sollstunden</legend>' +
+          '<div class="worktime-form"><label>Berechnung pro<select id="calculationPeriod"><option value="daily">Tag</option><option value="weekly">Woche</option><option value="month">Monat</option></select></label><label id="periodTargetField" hidden><span id="periodTargetLabel">Sollstunden</span><input id="periodTarget" inputmode="decimal" placeholder="z. B. 40 oder 37,5"></label></div>' +
+          '<p class="worktime-note" id="periodTargetHint" hidden></p><div id="dailyTargetFields">' +
+          '<p class="worktime-note">Wochenplan: Sollstunden für jeden Wochentag eintragen. Der Plan wiederholt sich wöchentlich. Für freie Tage 0 eingeben; leer bedeutet fehlend. Das Monatssoll wird aus den einzelnen Tagen berechnet.</p>' +
+          '<div id="weekdayTargets" class="worktime-form"></div><p><strong>Abweichungen je Datum</strong></p>' +
+          '<p class="worktime-note">Ein Tageswert ersetzt den Wochenplan nur für dieses Datum. Feiertage werden nicht automatisch berücksichtigt.</p>' +
+          '<div class="worktime-form"><label>Datum<input id="overrideDate" placeholder="TT.MM.JJ" maxlength="8" inputmode="numeric"></label><label>Sollstunden an diesem Tag<input id="overrideHours" placeholder="z. B. 6 oder 7,5" inputmode="decimal"></label></div>' +
+          '<button class="btn" id="addDayOverride" type="button">Tageswert hinzufügen</button><div id="dayOverrides" class="worktime-form"></div></div></fieldset>' +
+          '<p id="worktimeError" role="alert"></p><div class="worktime-actions"><button class="btn primary" id="previewWorktime" type="submit" hidden>Auswirkung ansehen</button><button class="btn" id="cancelWorktime" type="button">Abbrechen</button><button class="btn" id="reloadWorktime" type="button" hidden>Aktuellen Stand laden</button></div>' +
+          '<div class="worktime-preview" id="worktimeImpact" aria-live="polite"></div><button class="btn primary" id="confirmWorktime" type="button" hidden>Änderung speichern</button></form></div>';
+        els.settingsPanel.after(host);
+        var demo = document.createElement('section');
+        demo.id = 'previewPanel'; demo.className = 'panel preview-panel';
+        demo.innerHTML = '<strong>Lokale Vorschau · Beispieldaten</strong><p class="worktime-note">Keine Verbindung zur produktiven Datenbank. Änderungen bleiben in diesem Browser.</p><label>Beispiel laden <select id="previewScenario"><option value="">Bitte wählen</option><option value="empty">Keine Daten</option><option value="work">Arbeitszeiten vorhanden</option><option value="overtime">Nur Überstunden vorhanden</option></select></label>';
+        els.settingsPanel.before(demo);
+        var byId = function (id) { return document.getElementById(id); };
+        var pending = null;
+        byId('editWorktime').onclick = function () { openWorktime(); };
+        byId('cancelWorktime').onclick = function () { byId('worktimeEditor').hidden = true; };
+        byId('toTargets').onclick = function () {
+          if (!byId('workMode').value) { byId('workMode').focus(); return; }
+          byId('targetSection').dataset.open = 'true';
+          updateTargetFields(); byId('calculationPeriod').focus();
+        };
+        byId('calculationPeriod').onchange = updateTargetFields;
+        byId('addDayOverride').onclick = function () {
+          try {
+            var date = parseDateInput(byId('overrideDate').value);
+            if (!date) throw new Error('Bitte ein gültiges Datum als TT.MM.JJ angeben.');
+            if (date.slice(0,7) < byId('workFrom').dataset.month) throw new Error('Der Tageswert liegt vor dem Gültigkeitsbeginn.');
+            var minutes = readHours(byId('overrideHours').value);
+            if (minutes === null) throw new Error('Bitte Sollstunden für den Tag angeben; 0 ist zulässig.');
+            var existing = byId('dayOverrides').querySelector('[data-target-date="' + date + '"]');
+            if (existing) existing.value = String(minutes / 60).replace('.', ',');
+            else appendDayOverride(date, minutes);
+            byId('overrideDate').value = ''; byId('overrideHours').value = '';
+            byId('worktimeError').textContent = '';
+            byId('worktimeForm').dispatchEvent(new Event('input'));
+          } catch (error) { byId('worktimeError').textContent = error.message; }
+        };
+        byId('workMode').onchange = updateTargetFields;
+        byId('changeKind').onchange = function () { updateWorktimeStart(); };
+        byId('worktimeForm').addEventListener('input', function () { pending = null; byId('confirmWorktime').hidden = true; byId('worktimeImpact').textContent = ''; });
+        byId('worktimeForm').onsubmit = function (event) {
+          event.preventDefault();
+          try {
+            var from = byId('workFrom').dataset.month, mode = byId('workMode').value;
+            if (!/^\d{4}-\d{2}$/.test(from) || !mode) throw new Error('Bitte Erfassungsart und Monat angeben.');
+            var rules = state.worktime.rules || [], existing = rules.find(function (r) { return r.from === from; });
+            if (existing && byId('changeKind').value === 'forward') throw new Error('Für diesen Monat besteht bereits eine Regel. Bitte „Vergangene Angaben korrigieren“ wählen.');
+            var weekdays = {}, dayTargets = {}, calculation = byId('calculationPeriod').value;
+            if (mode === 'work' && calculation === 'daily') {
+              if (byId('overrideDate').value.trim() || byId('overrideHours').value.trim()) throw new Error('Den Tageswert bitte zuerst hinzufügen oder die Eingabefelder leeren.');
+              document.querySelectorAll('[data-target-weekday]').forEach(function (input) {
+                var minutes = readHours(input.value);
+                if (minutes === null) throw new Error('Bitte für jeden Wochentag Sollstunden angeben. Für freie Tage 0 eintragen.');
+                weekdays[input.dataset.targetWeekday] = minutes;
+              });
+              document.querySelectorAll('[data-target-date]').forEach(function (input) {
+                var minutes = readHours(input.value);
+                if (minutes === null) throw new Error('Ein Tageswert darf nicht leer sein. Für den Wochenplan den Tageswert entfernen.');
+                dayTargets[input.dataset.targetDate] = minutes;
+              });
+            }
+            var target = mode === 'work' && calculation !== 'daily' ? readHours(byId('periodTarget').value) : null;
+            if (mode === 'work' && calculation !== 'daily' && target === null) throw new Error('Bitte Sollstunden angeben; 0 ist zulässig.');
+            var rule = { from:from, mode:mode, targetMode:calculation, target:target, weekdays:weekdays, dayTargets:dayTargets };
+            pending = {rules:rules.filter(function (r) { return r.from !== from; }).concat([rule]).sort(function (a,b) { return a.from.localeCompare(b.from); })};
+            if (!rules.length) {
+              var dates = meaningfulDates();
+              var firstMonth = (dates[0] || toIsoDate(new Date())).slice(0,7);
+              var lastMonth = [toIsoDate(new Date()).slice(0,7), state.viewMonth.slice(0,7), (dates[dates.length - 1] || '').slice(0,7)].sort().pop();
+              if (from > firstMonth) throw new Error('Die erste Regel muss spätestens ab dem ersten erfassten Monat gelten.');
+              var initial = Worktime.period(state.entries, pending, from, lastMonth, calculateEntryMinutes, toIsoDate(new Date()));
+              if (initial.balance === null) throw new Error('Bitte die Sollstunden für alle Monate der Einrichtung angeben. 0 ist zulässig, ein leeres Feld gilt als fehlend.');
+            }
+            showWorktimeImpact(pending);
+            byId('worktimeError').textContent = '';
+            byId('confirmWorktime').hidden = false;
+          } catch (error) { pending = null; byId('confirmWorktime').hidden = true; byId('worktimeError').textContent = error.message; }
+        };
+        byId('reloadWorktime').onclick = async function () {
+          await loadPersonData();
+          if (sync.loaded) openWorktime();
+        };
+        byId('confirmWorktime').onclick = async function () {
+          if (!pending) return;
+          var proposal = pending, personId = sync.person && sync.person.id;
+          var controls = Array.from(byId('worktimeForm').querySelectorAll('input,select,button'));
+          controls.forEach(function (control) { control.disabled = true; });
+          try {
+            var worktime;
+            if (offlinePreview) worktime = { rules:proposal.rules, revision:((state.worktime && state.worktime.revision) || 0) + 1 };
+            else {
+              var result = await callSync('saveWorktime', { displayName:state.name, rules:proposal.rules, expectedRevision:(state.worktime && state.worktime.revision) || 0 });
+              worktime = result.worktime;
+            }
+            if (!sync.person || sync.person.id !== personId) return;
+            if (!worktime || !Array.isArray(worktime.rules)) throw new Error('Einstellungen konnten nicht bestätigt werden.');
+            state.worktime = worktime; pending = null;
+            saveState(); render(); byId('worktimeEditor').hidden = true; setStatus('Gespeichert');
+          } catch (error) {
+            byId('worktimeError').textContent = error.status === 409 ? 'Die Einstellungen wurden auf einem anderen Gerät geändert. Bitte aktuellen Stand laden und die Änderung erneut eingeben.' : 'Speichern fehlgeschlagen: ' + error.message;
+            byId('reloadWorktime').hidden = error.status !== 409;
+            setStatus('Speichern fehlgeschlagen');
+          } finally { controls.forEach(function (control) { control.disabled = false; }); }
+        };
+        byId('previewScenario').onchange = function () {
+          if (!this.value) return;
+          if (!window.confirm('Lokale Beispieldaten ersetzen? Die produktive Datenbank bleibt unverändert.')) { this.value = ''; return; }
+          var mode = this.value, month = getCurrentMonthRange().start;
+          state.name = mode === 'empty' ? 'Beispiel ohne Daten' : mode === 'work' ? 'Beispiel Arbeitszeit' : 'Beispiel Überstunden';
+          state.entries = {}; state.worktime = { rules:[] };
+          if (mode !== 'empty') state.entries[month] = { unitOne:0, unitTwo:mode === 'work' ? 170 : 10, unitOneMinutes:25, unitTwoMinutes:60, note:'' };
+          state.startDate = month; state.endDate = getCurrentMonthRange().end; state.viewMonth = month;
+          sync.person = {id:'local-preview', display_name:state.name}; sync.role = 'user'; sync.loaded = true;
+          hydrateForm(); saveState(); render(); openWorktime();
+        };
+      }
+
+      function readHours(value) {
+        var text = value.trim().replace(',', '.');
+        if (!text) return null;
+        if (!/^\d+(?:\.\d{1,2})?$/.test(text)) throw new Error('Sollstunden bitte als Zahl ab 0 mit höchstens zwei Nachkommastellen angeben.');
+        var minutes = Math.round(Number(text) * 60);
+        if (!Number.isSafeInteger(minutes)) throw new Error('Sollstunden sind zu groß.');
+        return minutes;
+      }
+
+      function openWorktime() {
+        var el = function (id) { return document.getElementById(id); };
+        var dates = meaningfulDates(), rules = (state.worktime && state.worktime.rules) || [];
+        var setup = !rules.length;
+        el('setupQuestion').textContent = setup ? (dates.length ? 'Was haben Sie bisher erfasst?' : 'Was möchten Sie erfassen?') : 'Arbeitszeit-Einstellungen ändern';
+        el('changeKind').value = !setup && state.viewMonth.slice(0,7) < toIsoDate(new Date()).slice(0,7) ? 'correction' : 'forward';
+        el('changeKindField').hidden = setup;
+        el('targetSection').dataset.open = setup ? 'false' : 'true';
+        el('worktimeImpact').textContent = ''; el('worktimeError').textContent = ''; el('confirmWorktime').hidden = true;
+        el('reloadWorktime').hidden = true;
+        el('worktimeEditor').hidden = false;
+        updateWorktimeStart();
+        el('worktimePanel').scrollIntoView({block:'start', behavior:'smooth'});
+        el('workMode').focus({preventScroll:true});
+      }
+
+      function updateWorktimeStart() {
+        var el = function (id) { return document.getElementById(id); };
+        var setup = !((state.worktime && state.worktime.rules) || []).length;
+        var dates = meaningfulDates();
+        var current = toIsoDate(new Date()).slice(0,7);
+        var correction = el('changeKind').value === 'correction';
+        var from = setup ? (dates[0] || toIsoDate(new Date())).slice(0,7) : correction ? state.viewMonth.slice(0,7) : current;
+        var rule = Worktime.ruleFor(state.worktime, from);
+        el('workFrom').dataset.month = from;
+        el('workFrom').value = monthFormatter.format(parseIsoDate(from + '-01'));
+        el('workFromHint').textContent = setup ? (dates.length ? 'Automatisch aus dem ältesten vorhandenen Eintrag ermittelt.' : 'Noch keine Einträge vorhanden: Es gilt der aktuelle Monat.') : correction ? 'Korrektur für den in der Monatsansicht ausgewählten Monat.' : 'Neue Regeln gelten ab dem aktuellen Monat.';
+        el('workMode').value = rule ? rule.mode : '';
+        el('calculationPeriod').value = rule && rule.targetMode === 'weekly' ? 'weekly' : rule && (rule.targetMode === 'month' || rule.targetMode === 'fixed') ? 'month' : 'daily';
+        el('periodTarget').value = rule && rule.target != null ? String(rule.target / 60).replace('.', ',') : '';
+        populateDayTargets(rule);
+        el('worktimeImpact').textContent = '';
+        el('confirmWorktime').hidden = true;
+        updateTargetFields();
+      }
+
+      function populateDayTargets(rule) {
+        var host = document.getElementById('weekdayTargets'); host.textContent = '';
+        [[1,'Montag'],[2,'Dienstag'],[3,'Mittwoch'],[4,'Donnerstag'],[5,'Freitag'],[6,'Samstag'],[0,'Sonntag']].forEach(function (day) {
+          var label = document.createElement('label'), input = document.createElement('input');
+          label.textContent = day[1] + ' · Stunden'; input.type = 'text'; input.inputMode = 'decimal'; input.placeholder = 'z. B. 8 oder 0'; input.dataset.targetWeekday = day[0];
+          var minutes = rule && (rule.weekdays || {})[day[0]];
+          input.value = minutes == null ? '' : String(minutes / 60).replace('.', ',');
+          label.appendChild(input); host.appendChild(label);
+        });
+        document.getElementById('dayOverrides').textContent = '';
+        Object.keys((rule && rule.dayTargets) || {}).filter(function (date) { return date.slice(0,7) >= document.getElementById('workFrom').dataset.month; }).sort().forEach(function (date) { appendDayOverride(date, rule.dayTargets[date]); });
+        document.getElementById('overrideDate').value = ''; document.getElementById('overrideHours').value = '';
+      }
+
+      function appendDayOverride(date, minutes) {
+        var row = document.createElement('div'), label = document.createElement('label'), input = document.createElement('input'), remove = document.createElement('button');
+        label.textContent = formatDateInput(date) + ' · Sollstunden';
+        input.type = 'text'; input.inputMode = 'decimal'; input.dataset.targetDate = date; input.value = minutes == null ? '' : String(minutes / 60).replace('.', ',');
+        remove.className = 'btn'; remove.type = 'button'; remove.textContent = 'Tageswert entfernen';
+        remove.onclick = function () { row.remove(); document.getElementById('worktimeForm').dispatchEvent(new Event('input')); };
+        label.appendChild(input); row.appendChild(label); row.appendChild(remove); document.getElementById('dayOverrides').appendChild(row);
+      }
+
+      function updateTargetFields() {
+        var mode = document.getElementById('workMode').value;
+        var overtime = mode === 'overtime';
+        var targetOpen = document.getElementById('targetSection').dataset.open === 'true';
+        document.getElementById('targetSection').hidden = mode !== 'work' || !targetOpen;
+        document.getElementById('toTargets').hidden = mode !== 'work' || targetOpen;
+        document.getElementById('previewWorktime').hidden = !mode || (mode === 'work' && !targetOpen);
+        var calculation = document.getElementById('calculationPeriod').value;
+        document.getElementById('dailyTargetFields').hidden = calculation !== 'daily';
+        document.getElementById('periodTargetField').hidden = calculation === 'daily';
+        document.getElementById('periodTargetLabel').textContent = calculation === 'weekly' ? 'Sollstunden pro Woche' : 'Sollstunden pro Monat';
+        document.getElementById('periodTargetHint').hidden = calculation === 'daily';
+        document.getElementById('periodTargetHint').textContent = calculation === 'weekly' ? 'Montag bis Sonntag. Die gesamte Woche zählt zum Monat ihres Montags. Es wird kein Tages-Soll daraus abgeleitet.' : 'Die Sollstunden gelten für den gesamten Monat. Ein Tages-Soll wird nicht daraus abgeleitet.';
+        document.getElementById('modeHint').textContent = overtime ? 'Die Einträge sind bereits Überstunden. Sollstunden werden nicht abgezogen.' : 'Die Einträge enthalten die gesamte Arbeitszeit. Monatssaldo = erfasste Stunden − Sollstunden.';
+      }
+
+      function showWorktimeImpact(candidate) {
+        var dates = meaningfulDates(), today = toIsoDate(new Date());
+        var starts = [state.startDate.slice(0,7), (dates[0] || state.startDate).slice(0,7)].concat(candidate.rules.map(function (r) { return r.from; }));
+        var ends = [state.endDate.slice(0,7), (dates[dates.length - 1] || today).slice(0,7), today.slice(0,7)].concat(candidate.rules.map(function (r) { return r.from; }));
+        var from = starts.sort()[0], to = ends.sort().pop();
+        var before = Worktime.period(state.entries, state.worktime, from, to, calculateEntryMinutes, today);
+        var after = Worktime.period(state.entries, candidate, from, to, calculateEntryMinutes, today);
+        var text = function (result) { return result.balance === null ? (result.mode ? 'Sollstunden fehlen' : 'Erfassung offen') : signedHours(result.balance); };
+        var html = '<p>Vorschau aller Monate vom ersten betroffenen Monat bis zum Ende der ausgewerteten Daten. Spätere Regeln bleiben gültig. Tageseinträge werden nicht verändert.</p><table><thead><tr><th>Monat</th><th>Bisher</th><th>Danach</th></tr></thead><tbody>';
+        after.rows.forEach(function (row, index) { html += '<tr><td>' + escapeHtml(monthFormatter.format(parseIsoDate(row.month + '-01'))) + '</td><td>' + text(before.rows[index]) + '</td><td>' + text(row) + '</td></tr>'; });
+        html += '</tbody></table><p>Gesamtstand: ' + (before.balance === null ? 'unvollständig' : signedHours(before.balance)) + ' → ' + (after.balance === null ? 'unvollständig' : signedHours(after.balance)) + '</p>';
+        document.getElementById('worktimeImpact').innerHTML = html;
+      }
+
+      function renderWorktimeSummary() {
+        var settings = state.worktime || {rules:[]}, month = state.viewMonth.slice(0,7), today = toIsoDate(new Date());
+        var row = Worktime.month(state.entries, settings, month, calculateEntryMinutes, today);
+        var total = Worktime.period(state.entries, settings, state.startDate, state.endDate, calculateEntryMinutes, today);
+        var work = row.mode === 'work', current = month === today.slice(0,7);
+        var labels = work ? ['Erfasst', 'Soll', current ? 'Saldo bisher' : 'Saldo'] : ['Einheiten', 'Minuten', 'Überstunden'];
+        document.querySelectorAll('.summary-period-group .metric').forEach(function (metric, i) { metric.querySelectorAll('span').forEach(function (label) { label.textContent = labels[i]; }); });
+        if (work) { els.summaryUnits.textContent = formatHours(row.actual) + ' h'; els.summaryMinutes.textContent = row.target === null ? 'Fehlt' : formatHours(row.target) + ' h'; }
+        var balance = row.balance === null ? (row.mode ? 'Soll fehlt' : 'Einrichtung fehlt') : signedHours(row.balance);
+        els.summaryHours.textContent = balance;
+        els.summaryPeriodHours.textContent = total.balance === null ? 'Unvollständig' : signedHours(total.balance);
+        els.stickyBalanceHours.textContent = balance;
+        var caption = (work ? (current ? 'Saldo bisher' : 'Saldo') : 'Überstunden') + ' · ' + monthFormatter.format(parseIsoDate(state.viewMonth));
+        els.stickyBalanceLabel.textContent = caption; els.stickyBalance.setAttribute('aria-label', caption);
+        var hint = document.getElementById('worktimeHint');
+        hint.textContent = !row.mode ? 'Einrichtung fehlt. Bitte zuerst die Erfassungsart festlegen.' : work && row.target === null ? 'Sollstunden fehlen. Jetzt festlegen.' : work ? (row.balance < 0 ? 'Unter Soll. ' : '') + (current ? 'Saldo bisher: Das vollständige Monatssoll wird berücksichtigt.' : 'Monatssaldo aus erfasster Arbeitszeit und Sollstunden.') : 'Erfasste Stunden zählen direkt als Überstunden.';
+        document.getElementById('editWorktime').textContent = !row.mode || (work && row.target === null) ? 'Jetzt festlegen' : 'Einstellungen';
+        if (total.balance === null) hint.textContent += ' Der Gesamtzeitraum enthält Monate ohne vollständige Einrichtung.';
+        var activeRule = Worktime.ruleFor(settings, month);
+        if (work && activeRule && activeRule.targetMode === 'weekly') hint.textContent += ' Wochenberechnung: Montag bis Sonntag. Die Monatswerte enthalten vollständige Wochen, deren Montag in diesem Monat liegt.';
+        if (!settings.rules.length) hint.textContent = (localPreview ? 'Lokale Vorschau · Beispieldaten. ' : '') + 'Einrichtung für ' + state.name + ': Bitte die Einrichtung abschließen, um fortzufahren.';
+        if (sync.loaded && !settings.rules.length && document.getElementById('worktimeEditor').hidden) { openWorktime(); }
       }
 
       function getPeriodMinutes(startIso, endIso) {
@@ -1628,9 +2056,9 @@
             unit_one_count: entry.unitOne,
             unit_two_count: entry.unitTwo,
             unit_one_name: entry.unitOneName || state.unitOneName,
-            unit_one_minutes: entry.unitOneMinutes || state.unitOneMinutes,
+            unit_one_minutes: entry.unitOneMinutes == null ? state.unitOneMinutes : entry.unitOneMinutes,
             unit_two_name: entry.unitTwoName || state.unitTwoName,
-            unit_two_minutes: entry.unitTwoMinutes || state.unitTwoMinutes,
+            unit_two_minutes: entry.unitTwoMinutes == null ? state.unitTwoMinutes : entry.unitTwoMinutes,
             note: entry.note || "",
             version: entry.version || 1
           };
@@ -1642,25 +2070,28 @@
           var result = await callSync("saveEntries", { displayName: state.name, entries: entries });
           mergeRemoteEntries(result.entries || []);
           saveState();
-          setStatus("Lokal und in Supabase gespeichert.");
+          setStatus("Gespeichert");
         } catch (error) {
           console.error(error);
-          setStatus("Lokal gespeichert. Supabase-Sync fehlgeschlagen.");
+          setStatus("Speichern fehlgeschlagen");
         }
       }
 
       function saveState() {
         var storedState = Object.assign({}, state, { entries: {} });
+        if (offlinePreview) storedState.entries = state.entries || {};
+        else delete storedState.worktime;
         localStorage.setItem(storageKey, JSON.stringify(storedState));
-        setStatus(sync.loaded ? "Lokal gespeichert. Sync ausstehend." : "Lokal gespeichert. Nicht mit Supabase verbunden.");
+        setStatus(offlinePreview ? "Gespeichert" : "Speichern …");
       }
 
       function loadState() {
         try {
-          var raw = localStorage.getItem(storageKey) || localStorage.getItem(legacyStorageKey);
+          var raw = localStorage.getItem(storageKey) || (!localPreview && localStorage.getItem(legacyStorageKey));
           if (!raw) return null;
           var parsed = JSON.parse(raw);
-          parsed.entries = {};
+          parsed.entries = offlinePreview ? (parsed.entries || {}) : {};
+          if (!offlinePreview) delete parsed.worktime;
           return parsed;
         } catch (error) {
           return null;
@@ -1686,9 +2117,9 @@
         var latest = entries.slice().sort(function (a, b) { return String(b.work_date).localeCompare(String(a.work_date)); })[0];
         if (latest) {
           state.unitOneName = latest.unit_one_name || state.unitOneName;
-          state.unitOneMinutes = numberOrZero(latest.unit_one_minutes) || state.unitOneMinutes;
+          state.unitOneMinutes = latest.unit_one_minutes == null ? state.unitOneMinutes : numberOrZero(latest.unit_one_minutes);
           state.unitTwoName = latest.unit_two_name || state.unitTwoName;
-          state.unitTwoMinutes = numberOrZero(latest.unit_two_minutes) || state.unitTwoMinutes;
+          state.unitTwoMinutes = latest.unit_two_minutes == null ? state.unitTwoMinutes : numberOrZero(latest.unit_two_minutes);
         }
       }
 
@@ -1711,8 +2142,8 @@
       }
 
       function calculateEntryMinutes(entry) {
-        var oneMinutes = numberOrZero(entry.unitOneMinutes || state.unitOneMinutes);
-        var twoMinutes = numberOrZero(entry.unitTwoMinutes || state.unitTwoMinutes);
+        var oneMinutes = numberOrZero(entry.unitOneMinutes == null ? state.unitOneMinutes : entry.unitOneMinutes);
+        var twoMinutes = numberOrZero(entry.unitTwoMinutes == null ? state.unitTwoMinutes : entry.unitTwoMinutes);
         return numberOrZero(entry.unitOne) * oneMinutes + numberOrZero(entry.unitTwo) * twoMinutes;
       }
 
@@ -1730,7 +2161,8 @@
       }
 
       function exportData() {
-        downloadText("zeiterfassung-" + (state.name || "daten").replace(/[^a-z0-9_-]+/gi, "-") + ".json", JSON.stringify(state, null, 2), "application/json");
+        var exported = Object.assign({}, state, { summary:Worktime.period(state.entries,state.worktime,state.startDate,state.endDate,calculateEntryMinutes,toIsoDate(new Date())) });
+        downloadText("zeiterfassung-" + (state.name || "daten").replace(/[^a-z0-9_-]+/gi, "-") + ".json", JSON.stringify(exported, null, 2), "application/json");
       }
 
       function importData(event) {
@@ -1754,6 +2186,7 @@
       }
 
       async function callSync(action, payload, codeOverride) {
+        if (offlinePreview) throw new Error("Die lokale Vorschau verbindet sich nicht mit produktiven Daten.");
         var response = await fetch(syncEndpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1763,7 +2196,7 @@
         if (!response.ok) {
           var message = data.error || "Supabase request failed";
           if (data.status === "missing" && data.displayName) message = "Name nicht gefunden: " + data.displayName;
-          throw new Error(message);
+          var error = new Error(message); error.status = response.status; throw error;
         }
         return data;
       }
@@ -1795,7 +2228,7 @@
       }
 
       function setStatus(message) {
-        els.saveStatus.textContent = appVersion + " · " + message;
+        els.saveStatus.textContent = appVersion + (localPreview ? " · Lokale Vorschau · " : " · ") + message;
       }
 
       function setAccessStatus(message) {
@@ -1939,7 +2372,7 @@
     })();
   </script>
   <script>
-    if ("serviceWorker" in navigator) {
+    if (location.protocol !== 'file:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && "serviceWorker" in navigator) {
       window.addEventListener("load", function () {
         navigator.serviceWorker.register("./service-worker.js").catch(function (error) {
           console.warn("Service Worker konnte nicht registriert werden:", error);
