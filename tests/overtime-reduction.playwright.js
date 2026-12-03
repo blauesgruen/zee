@@ -1,0 +1,55 @@
+async page => {
+  const c=await page.context().browser().newContext({viewport:{width:1280,height:900}});
+  const base='http://127.0.0.1:8766',check=(value,message)=>{if(!value)throw new Error(message);};
+  const api=(action,body={})=>page.request.post(base+'/api/sync',{data:{accessCode:'simulation-user',action,...body}});
+  const seed={name:'Beispiel A',unitOneName:'Einheit 1',unitOneMinutes:25,unitTwoName:'Einheit 2',unitTwoMinutes:60,viewMonth:'2026-04-01',entries:{}};
+  const zeroPending=p=>p.waitForFunction(()=>!Object.keys(localStorage).some(k=>k.startsWith('zee-isolated-offline:change:')));
+  try{
+    await page.request.post(base+'/api/reset',{data:{}});
+    await api('saveWorktime',{displayName:'Beispiel A',expectedRevision:0,rules:[{from:'0001-01',mode:'overtime',targetMode:'daily',target:null}]});
+    await api('saveEntries',{displayName:'Beispiel A',entries:[{work_date:'2026-04-01',unit_one_count:0,unit_one_minutes:25,unit_two_count:1,unit_two_minutes:60}]});
+    await c.addInitScript(s=>{if(!localStorage.getItem('zee-isolated-preview-v1'))localStorage.setItem('zee-isolated-preview-v1',JSON.stringify(s));},seed);
+    const p=await c.newPage();await p.goto(base+'/index.html?previewSync=1');
+    await p.fill('#accessCode','simulation-user');await p.click('#unlockAccess');await p.click('#loadPersonData');
+    await p.locator('#toolbarPanel').waitFor({state:'visible'});
+    const second=p.locator('#entryRows tr').filter({hasText:'02.04.26'}).locator('.count-control input').nth(1);
+    check(await second.getAttribute('min')==='-999','Overtime input still forbids negative values');
+    await second.fill('-2');await zeroPending(p);
+    check(await p.locator('#summaryHours').innerText()==='−1,00 h','Month balance clamped negative hours');
+    check(await p.locator('#summaryPeriodHours').innerText()==='−1,00 h','Year balance clamped negative hours');
+    check((await p.locator('#summaryPeriodHours').getAttribute('class')).includes('negative-balance'),'Negative total not highlighted');
+    check((await p.locator('#stickyBalanceLabel').innerText()).includes('im Minus'),'Sticky label does not explain negative balance');
+    check((await p.locator('#worktimeHint').innerText()).includes('Gesamtzeitraum ist im Minus'),'Missing negative total explanation');
+    await p.reload();await p.locator('#toolbarPanel').waitFor({state:'visible'});
+    check(await second.inputValue()==='-2','Reload lost the signed entry');
+    await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);
+    await c.setOffline(true);await second.fill('-3');
+    await p.reload();await p.locator('#toolbarPanel').waitFor({state:'visible'});
+    check(await second.inputValue()==='-3','Offline reload lost reduction');
+    await c.setOffline(false);await zeroPending(p);
+    check(await p.locator('#summaryHours').innerText()==='−2,00 h','Offline sync reduction balance');
+    const third=p.locator('#entryRows tr').filter({hasText:'03.04.26'}).locator('.count-control').first();
+    await third.getByRole('button',{name:'−',exact:true}).click();await zeroPending(p);
+    check(await third.locator('input').inputValue()==='-1','Minus button blocks at zero');
+    check(await p.locator('#summaryHours').innerText()==='−2,42 h','Mixed unit reduction total');
+    const download=p.waitForEvent('download');await p.click('#exportData');
+    const stream=await(await download).createReadStream();let raw='';for await(const chunk of stream)raw+=chunk.toString();
+    const exported=JSON.parse(raw);check(exported.summary.balance===-145&&exported.entries['2026-04-02'].unitTwo===-3,'Export lost negative data');
+    const chef=await c.newPage();await chef.goto(base+'/index.html?previewSync=1');await chef.fill('#accessCode','simulation-chef');await chef.click('#unlockAccess');
+    await chef.locator('#chefPanel').waitFor({state:'visible'});await chef.fill('#chefFrom','01.04.26');await chef.fill('#chefTo','30.04.26');
+    const response=chef.waitForResponse(r=>r.url().endsWith('/api/sync')&&r.request().postDataJSON().action==='chefOverview');
+    await chef.click('#chefRefresh');await response;
+    const row=chef.locator('#chefContent tr').filter({hasText:'Beispiel A'});
+    check((await row.innerText()).includes('−2,42 h'),'Chef balance differs from employee');
+    const csvDownload=chef.waitForEvent('download');await chef.click('#chefExport');
+    const csvStream=await(await csvDownload).createReadStream();let csv='';for await(const chunk of csvStream)csv+=chunk.toString();
+    check(csv.includes('-2,42'),'Chef CSV clamped reduction');
+    await row.locator('button').click();await chef.locator('#chefBackToOverview').waitFor({state:'visible'});
+    check((await chef.locator('#chefContent').innerText()).includes('-3 × 60 min'),'Chef detail lost negative units');
+    await p.setViewportSize({width:390,height:844});
+    const mobile=p.locator('.day-card').filter({hasText:'02.04.26'});
+    check(await mobile.locator('.day-card-total').innerText()==='-3,00 h','Mobile day reduction display');
+    check(!(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth)),'Mobile reduction view overflows');
+    return {result:'PASS',negativeInput:true,negativeTotalAllowed:true,negativeHighlight:true,minusButtonPastZero:true,offlineSync:true,reload:true,employeeChefExportMatch:true,mobile:true};
+  }finally{await c.close();}
+}

@@ -15,6 +15,7 @@ async page => {
     await p.goto(base+'/zeiterfassung.html?previewSync=1');
     await p.fill('#accessCode',chef?'simulation-chef':'simulation-user');
     await p.click('#unlockAccess');
+    if(!chef){await p.locator('#loadPersonData').waitFor({state:'visible'});await p.click('#loadPersonData');}
     await p.locator(chef?'#chefPanel':'#worktimePanel').waitFor({state:'visible'});
     selectedMonths.set(p,month);
     if(!chef && await p.locator('#toolbarPanel').isVisible()) await selectRange(p,month);
@@ -91,6 +92,7 @@ async page => {
     check((await empty.locator('#summaryHours').innerText())==='0,00 h','Explicit zero target is not zero');
     await empty.click('#lockAccess');
     await empty.fill('#accessCode','simulation-user'); await empty.click('#unlockAccess');
+    await empty.fill('#personName','Beispiel Leer');await empty.click('#loadPersonData');
     await empty.locator('#toolbarPanel').waitFor({state:'visible'});
     check(await empty.locator('#loadPersonData').isHidden(),'Known employee was not loaded after re-login');
     await empty.reload(); await empty.locator('#toolbarPanel').waitFor({state:'visible'});

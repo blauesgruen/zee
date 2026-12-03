@@ -118,3 +118,11 @@ assert.equal(W.month(lateStart,weekly,'2026-07',minutes).target,9600);
 assert.equal(W.month(lateStart,monthTarget,'2026-07',minutes).target,9600);
 assert.equal(W.day(lateStart,daily,'2026-07-10',minutes).balance,-480);
 console.log('Full first-period targets and missing-entry zero checks passed.');
+
+const reductionSettings={rules:[{from:'0001-01',mode:'overtime',targetMode:'daily',target:null}]};
+const reductions={'2026-03-31':{minutes:60},'2026-04-01':{minutes:-180},'2026-04-02':{minutes:-25},'2027-01-01':{minutes:-900}};
+assert.equal(W.day(reductions,reductionSettings,'2026-04-01',minutes,'2026-12-03').balance,-180);
+assert.equal(W.month(reductions,reductionSettings,'2026-04',minutes,'2026-12-03').balance,-205);
+assert.equal(W.period(reductions,reductionSettings,'2026-01-01','2026-12-31',minutes,'2026-12-03').balance,-145);
+assert.equal(W.month(reductions,reductionSettings,'2027-01',minutes,'2026-12-03').balance,0);
+console.log('Overtime reductions and negative balances remain valid; future reductions are excluded.');

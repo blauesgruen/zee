@@ -7,13 +7,19 @@ const read = file => fs.readFileSync(path.join(root,file),'utf8');
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 const source = read('zeiterfassung.html');
 const engine = read('worktime.js');
+const offline = read('offline-store.js');
+const pwa = read('pwa.js');
+const appManifest = read('manifest.webmanifest');
+const workerTemplate = read('tools/service-worker.template.js');
 const edge = read('supabase/functions/zee-sync/index.js');
 const migrationDir = path.join(root,'supabase/migrations');
 const migrations = fs.readdirSync(migrationDir).filter(name=>name.endsWith('.sql')).sort();
 if (!migrations.length) throw new Error('No migration prepared.');
 const sql = migrations.map(name=>read('supabase/migrations/'+name)).join('\n');
-const releaseId = hash(source+engine+edge+sql).slice(0,12);
+const releaseId = hash(source+engine+offline+pwa+appManifest+workerTemplate+edge+sql).slice(0,12);
 const scriptName = `worktime.${hash(engine).slice(0,12)}.js`;
+const offlineName = `offline-store.${hash(offline).slice(0,12)}.js`;
+const pwaName = `pwa.${hash(pwa).slice(0,12)}.js`;
 const baseline = JSON.parse(read('prepared-backend/release-baseline.json'));
 const icons = JSON.parse(read('prepared-backend/baseline-icons.json'));
 const dist = path.resolve(root,'dist');
@@ -23,10 +29,12 @@ if (fs.existsSync(dist)) {
   fs.rmSync(dist,{recursive:true});
 }
 fs.mkdirSync(path.join(dist,'icons'),{recursive:true});
-const html = source.replace('<script src="worktime.js"></script>',`<script src="${scriptName}"></script>`).replace('<html lang="de">',`<html lang="de" data-build="${releaseId}">`);
+const html = source.replace('<script src="worktime.js"></script>',`<script src="${scriptName}"></script>`).replace('<script src="offline-store.js"></script>',`<script src="${offlineName}"></script>`).replace('<script src="pwa.js" defer></script>',`<script src="${pwaName}" defer></script>`).replace('<html lang="de">',`<html lang="de" data-build="${releaseId}">`);
 fs.writeFileSync(path.join(dist,'index.html'),html);
 fs.writeFileSync(path.join(dist,scriptName),engine);
-fs.writeFileSync(path.join(dist,'manifest.webmanifest'),baseline.files.find(file=>file.path==='manifest.webmanifest').content);
+fs.writeFileSync(path.join(dist,offlineName),offline);
+fs.writeFileSync(path.join(dist,pwaName),pwa);
+fs.writeFileSync(path.join(dist,'manifest.webmanifest'),appManifest);
 for (const icon of icons) {
   if (!/^icons\/icon-(192|512|maskable-512)\.png$/.test(icon.path)) throw new Error('Unexpected icon path');
   const buffer = Buffer.from(icon.content,'base64');
@@ -34,8 +42,8 @@ for (const icon of icons) {
   if (blobHash !== icon.gitBlobSha) throw new Error('Icon snapshot corrupted');
   fs.writeFileSync(path.join(dist,icon.path),buffer);
 }
-const assets = ['./index.html',`./${scriptName}`,'./manifest.webmanifest',...icons.map(icon=>'./'+icon.path)];
-const worker = read('tools/service-worker.template.js').replace('__RELEASE_ID__',releaseId).replace('__ASSETS__',JSON.stringify(assets,null,2));
+const assets = ['./index.html',`./${scriptName}`,`./${offlineName}`,`./${pwaName}`,'./manifest.webmanifest',...icons.map(icon=>'./'+icon.path)];
+const worker = workerTemplate.replace('__RELEASE_ID__',releaseId).replace('__ASSETS__',JSON.stringify(assets,null,2));
 fs.writeFileSync(path.join(dist,'service-worker.js'),worker);
 const shared = path.join(root,'supabase/functions/_shared');
 fs.mkdirSync(shared,{recursive:true});

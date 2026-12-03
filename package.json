@@ -4,7 +4,7 @@
     "build": "node tools/build-release.cjs",
     "preview": "node tools/preview-server.cjs",
     "pretest": "node tools/build-release.cjs",
-    "test": "node tests/worktime.test.cjs && node tests/global-worktime.test.cjs && node tests/backend-extension.test.cjs && node tests/preview-server.test.cjs && node tests/release-baseline.test.cjs && node tests/sql-worktime-settings.mjs && node tests/release-package.test.cjs",
+    "test": "node tests/worktime.test.cjs && node tests/global-worktime.test.cjs && node tests/backend-extension.test.cjs && node tests/offline-sync.test.cjs && node tests/preview-server.test.cjs && node tests/release-baseline.test.cjs && node tests/sql-worktime-settings.mjs && node tests/sql-offline-sync.mjs && node tests/sql-negative-counts.mjs && node tests/offline-store.test.cjs && node tests/release-package.test.cjs",
     "test:sql": "node tests/sql-worktime-settings.mjs",
     "test:legacy": "node tests/supabase-compatibility.cjs"
   },

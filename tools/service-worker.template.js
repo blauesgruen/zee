@@ -1,5 +1,6 @@
 const CACHE_NAME = 'zeiterfassung-pwa-__RELEASE_ID__';
 const ASSETS = __ASSETS__;
+const SCOPE_PATH = new URL('./', self.location.href).pathname;
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
@@ -8,7 +9,8 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('fetch', event => {
   const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith(SCOPE_PATH)) return;
   const navigation = request.mode === 'navigate' || (request.headers.get('accept') || '').includes('text/html');
   if (navigation) {
     event.respondWith(fetch(request).then(response => {

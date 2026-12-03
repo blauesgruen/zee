@@ -11,7 +11,8 @@ function createBackendHarness(worktime = require('../../worktime.js')) {
   }));
   const entries = [];
   const settings = new Map();
-  const state = { people, entries, settings, writes: 0 };
+  const receipts = new Map();
+  const state = { people, entries, settings, receipts, writes: 0 };
   const env = { ZEE_USER_ACCESS_CODE: 'simulation-user', ZEE_CHEF_ACCESS_CODE: 'simulation-chef', SUPABASE_URL: 'https://simulation.invalid', SUPABASE_SERVICE_ROLE_KEY: 'simulation-key' };
   let handler;
   const fakeFetch = async (url, init) => {
@@ -26,6 +27,39 @@ function createBackendHarness(worktime = require('../../worktime.js')) {
       const saved = { person_id: p_person_id, rules: p_rules, revision: old.revision + 1 };
       settings.set(p_person_id, saved);
       return new Response(JSON.stringify([saved]));
+    }
+    if (pathName === 'rpc/sync_time_entries') {
+      state.writes++;
+      const { p_person_id, p_changes } = JSON.parse(init.body);
+      const conflicts = [];
+      for (const change of p_changes) {
+        const key = `${p_person_id}:${change.mutationId}`;
+        const receipt = receipts.get(key);
+        if (receipt) {
+          if (receipt.work_date !== change.entry.work_date || JSON.stringify(receipt.payload) !== JSON.stringify(change.entry)) {
+            return new Response(JSON.stringify({ code: '22023' }), { status: 400 });
+          }
+          continue;
+        }
+        const current = entries.find(e => e.person_id === p_person_id && e.work_date === change.entry.work_date);
+        if ((!current && change.baseVersion !== 0) || (current && current.version !== change.baseVersion)) {
+          conflicts.push({ work_date: change.entry.work_date, remote: current || null, baseVersion: change.baseVersion, mutationId: change.mutationId });
+        }
+      }
+      if (conflicts.length) return new Response(JSON.stringify({ status: 'conflict', conflicts }));
+      const saved = [];
+      for (const change of p_changes) {
+        const key = `${p_person_id}:${change.mutationId}`;
+        if (receipts.has(key)) { saved.push(receipts.get(key).saved_entry); continue; }
+        const row = { ...change.entry, person_id: p_person_id };
+        const index = entries.findIndex(e => e.person_id === p_person_id && e.work_date === row.work_date);
+        const next = index < 0 ? { ...row, version: 1, id: entries.length + 1, updated_at: new Date().toISOString() }
+          : { ...entries[index], ...row, version: entries[index].version + 1, updated_at: new Date().toISOString() };
+        if (index < 0) entries.push(next); else entries[index] = next;
+        receipts.set(key, { work_date: row.work_date, payload: change.entry, saved_entry: next });
+        saved.push(next);
+      }
+      return new Response(JSON.stringify({ status: 'saved', entries: saved }));
     }
     if (init.method === 'POST') {
       state.writes++;
@@ -59,7 +93,7 @@ function createBackendHarness(worktime = require('../../worktime.js')) {
     const response = await handler(new Request('https://simulation.invalid', { method: 'POST', body: JSON.stringify({ action, accessCode: code, ...body }) }));
     return { status: response.status, body: await response.json() };
   }
-  function reset() { entries.splice(0); settings.clear(); state.writes = 0; }
+  function reset() { entries.splice(0); settings.clear(); receipts.clear(); state.writes = 0; }
   return { call, handler, state, reset };
 }
 

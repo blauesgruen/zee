@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Zeiterfassung</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
   <meta name="theme-color" content="#16734b">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,6 +13,12 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <style>
+    .pwa-install { margin:-6px 0 14px; text-align:right; color:var(--muted); font-size:.8rem; }
+    .pwa-install button { color:var(--muted); background:none; border:0; padding:6px; font:inherit; }
+    .pwa-install #installApp { text-decoration:underline; text-underline-offset:3px; }
+    .pwa-install p { margin:4px 0; }
+    .connection-notice { margin-bottom:14px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--accent-soft); font-size:.85rem; }
+    .connection-notice button { margin:4px 6px 0 0; }
     :root {
       color-scheme: light;
       --bg: #f6f7f4;
@@ -643,6 +649,8 @@
     .date-picker-input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 
     .count-control input.positive-value { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); font-weight: 800; }
+    .count-control input.negative-value { border-color:var(--danger); background:var(--amber-soft); color:var(--danger); font-weight:800; }
+    .metric strong.negative-balance, .sticky-balance strong.negative-balance { color:var(--danger); }
 
     .sticky-balance {
       position: fixed; right: 0; bottom: 0; left: 0; z-index: 20;
@@ -734,10 +742,19 @@
     <header class="topbar">
       <h1>Zeiterfassung</h1>
       <div class="topbar-tools">
-        <div class="status" aria-live="polite"><span class="dot"></span><span id="saveStatus">V9.2 · nicht angemeldet</span></div>
+        <div class="status" aria-live="polite"><span class="dot"></span><span id="saveStatus">V10 · nicht angemeldet</span></div>
         <button class="theme-toggle" id="themeToggle" type="button" title="Darstellung: Automatisch" aria-label="Darstellung: Automatisch"></button>
       </div>
     </header>
+
+    <aside class="pwa-install" id="pwaInstall" hidden aria-label="App installieren">
+      <button id="installApp" type="button" aria-controls="installHelp" aria-expanded="false">Als App installieren</button>
+      <button id="alreadyInstalled" type="button" hidden>Bereits installiert</button>
+      <button id="dismissInstall" type="button" aria-label="Installationshinweis ausblenden">×</button>
+      <p id="installHelp" hidden>In Safari: Teilen → Zum Home-Bildschirm → Hinzufügen.</p>
+    </aside>
+    <div class="connection-notice" id="connectionNotice" role="status" hidden></div>
+    <section class="panel connection-notice" id="syncConflicts" aria-label="Änderungen vergleichen" hidden></section>
 
     <section class="panel access-panel" id="accessPanel" aria-label="Zugang">
       <div class="access-grid">
@@ -749,6 +766,7 @@
         <button class="btn" id="lockAccess" type="button">Sperren</button>
       </div>
       <p class="locked-note" id="accessStatus">Bitte Zugangscode eingeben. Ohne Code werden keine Daten geladen oder gespeichert.</p>
+      <button class="btn" id="resumeOffline" type="button" hidden>Offline fortsetzen</button>
     </section>
 
     <div class="sync-banner hidden" id="syncBanner">Nicht mit Supabase verbunden.</div>
@@ -901,6 +919,8 @@
   </template>
 
   <script src="worktime.js"></script>
+  <script src="offline-store.js"></script>
+  <script src="pwa.js" defer></script>
   <script>
     (function () {
       "use strict";
@@ -912,11 +932,12 @@
       var lastNameKey = localPreview ? "zee-preview-name" : "zee-last-name";
       var legacyStorageKey = "zeiterfassung-einzeldatei-v1";
       var accessStorageKey = localPreview ? 'zee-preview-access-code' : "zee-access-code";
+      var offlineData = OfflineStore.create(localStorage, isolatedSync ? 'zee-isolated-offline:' : 'zee-offline:');
       var themeStorageKey = "zeiterfassung-theme";
       var themePreference = loadThemePreference();
       var systemThemeQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
       var syncEndpoint = isolatedSync ? '/api/sync' : "https://bmhjcocglkaqrwmtwiug.supabase.co/functions/v1/zee-sync";
-      var appVersion = "V9.2";
+      var appVersion = "V10";
       var dayFormatter = new Intl.DateTimeFormat("de-DE", { weekday: "short" });
       var dateFormatter = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
       var monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
@@ -945,6 +966,9 @@
         person: offlinePreview ? { id: "local-preview", display_name: state.name || "Beispiel" } : null,
         loaded: offlinePreview,
         saveTimer: null,
+        saving: false,
+        conflicts: [],
+        storageError: false,
         chefRows: []
       };
 
@@ -1036,6 +1060,7 @@
         }
         sync.loaded = false;
         sync.person = null;
+        sync.conflicts = [];
         state.entries = {};
         if (!preserveName) {
           state.name = "";
@@ -1131,11 +1156,12 @@
       initWorktime();
       hydrateForm();
       bindEvents();
+      initOffline();
       applyTheme();
       watchSystemTheme();
       render();
       setLockedState();
-      if (sync.accessCode) {
+      if (sync.accessCode && navigator.onLine) {
         els.accessCode.value = sync.accessCode;
         unlockAccess(true);
       }
@@ -1214,6 +1240,7 @@
           }
           clearTimeout(sync.saveTimer);
           state.worktime = { rules:[], revision:0 };
+          sync.conflicts = [];
           sync.loaded = false;
           sync.person = null;
           state.entries = {};
@@ -1245,6 +1272,7 @@
           var previousRole = sync.role;
           sync.accessCode = code;
           sync.role = result.role;
+          sync.conflicts = [];
           sync.loaded = false;
           sync.person = null;
           sessionStorage.setItem(accessStorageKey, code);
@@ -1259,7 +1287,7 @@
           }
           setLockedState();
           if (result.role === "user") {
-            if (els.personName.value.trim()) await loadPersonData();
+            if (silent && els.personName.value.trim()) await loadPersonData();
             else { setStatus("Bitte Namen eingeben"); els.personName.focus(); }
           } else if (previousRole && previousRole !== result.role) {
             setStatus("Zugang gewechselt. Anzeige wurde geleert.");
@@ -1278,7 +1306,114 @@
         }
       }
 
+      function entryForSync(iso) {
+        var entry=state.entries[iso];
+        return {work_date:iso,unit_one_count:entry.unitOne,unit_two_count:entry.unitTwo,
+          unit_one_name:entry.unitOneName,unit_one_minutes:entry.unitOneMinutes,
+          unit_two_name:entry.unitTwoName,unit_two_minutes:entry.unitTwoMinutes,note:entry.note||''};
+      }
+
+      function queueEntry(iso) {
+        if(offlinePreview)return true;
+        try {
+          offlineData.queue(sync.person.id,entryForSync(iso),Number(state.entries[iso].version)||0);
+          rememberOffline();
+          if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});
+          return true;
+        } catch(error) {
+          sync.storageError=true;
+          setStatus('Nicht gespeichert · Gerätespeicher nicht verfügbar');
+          renderConnection();setLockedState();
+          return false;
+        }
+      }
+
+      function rememberOffline() {
+        if(offlinePreview||!sync.person||!sync.loaded)return;
+        offlineData.saveProfile({person:sync.person,name:state.name,entries:state.entries,worktime:state.worktime,
+          unitOneName:state.unitOneName,unitOneMinutes:state.unitOneMinutes,unitTwoName:state.unitTwoName,unitTwoMinutes:state.unitTwoMinutes});
+      }
+
+      function overlayPending() {
+        if(offlinePreview||!sync.person)return;
+        offlineData.pending(sync.person.id).forEach(function(change){
+          var e=change.entry;
+          state.entries[e.work_date]={unitOne:e.unit_one_count,unitTwo:e.unit_two_count,unitOneName:e.unit_one_name,
+            unitOneMinutes:e.unit_one_minutes,unitTwoName:e.unit_two_name,unitTwoMinutes:e.unit_two_minutes,note:e.note,version:change.baseVersion};
+        });
+      }
+
+      function restoreOffline() {
+        var active=offlineData.active(),profile=active&&offlineData.profile(active.id);
+        if(!profile||!profile.worktime||!profile.worktime.rules.length)return false;
+        ['name','entries','worktime','unitOneName','unitOneMinutes','unitTwoName','unitTwoMinutes'].forEach(function(key){state[key]=profile[key];});
+        sync.person=profile.person;sync.loaded=true;sync.role='user';
+        overlayPending();hydrateForm();render();setLockedState();renderConnection();return true;
+      }
+
+      function initOffline() {
+        document.getElementById('resumeOffline').onclick=function(){restoreOffline();};
+        function reconnect(){renderConnection();if(navigator.onLine)saveRemoteEntries();}
+        window.addEventListener('online',reconnect);window.addEventListener('offline',reconnect);
+        document.addEventListener('visibilitychange',function(){if(!document.hidden)reconnect();});
+        window.addEventListener('pwa-cache-error',function(){
+          var notice=document.getElementById('connectionNotice');notice.hidden=false;notice.textContent='Offline-Start noch nicht vorbereitet. Bitte mit Internet erneut öffnen.';
+        });
+        setInterval(function(){if(!document.hidden)reconnect();},30000);
+        window.addEventListener('storage',function(event){
+          if(!offlinePreview&&sync.person&&event.key&&event.key.indexOf('change:'+sync.person.id+':')!==-1){overlayPending();render();renderConnection();}
+        });
+        renderConnection();
+        if(!navigator.onLine&&sync.accessCode)restoreOffline();
+      }
+
+      function renderConnection() {
+        var notice=document.getElementById('connectionNotice'),resume=document.getElementById('resumeOffline');
+        if(!notice)return;
+        resume.hidden=true;
+        if(offlinePreview){notice.hidden=true;return;}
+        var active=offlineData.active(),profile=active&&offlineData.profile(active.id);
+        resume.hidden=navigator.onLine||Boolean(sync.role)||!profile||!profile.worktime||!profile.worktime.rules.length;
+        if(!resume.hidden)resume.textContent='Offline fortsetzen · '+profile.name;
+        var pending=sync.person?offlineData.pending(sync.person.id):[];
+        notice.hidden=navigator.onLine&&!pending.length&&!sync.storageError;
+        notice.textContent=sync.storageError?'Nicht gespeichert: Der Gerätespeicher ist nicht verfügbar. Bitte Ihre Einträge exportieren.':
+          !navigator.onLine?(sync.loaded?'Offline · Änderungen bleiben auf diesem Gerät und werden beim nächsten Öffnen mit Internet synchronisiert.':'Offline · Einmalige Anmeldung und Einrichtung benötigen Internet.'):
+          pending.length?(sync.accessCode?'Auf diesem Gerät gespeichert · '+pending.length+' Tag(e) noch nicht synchronisiert.':'Auf diesem Gerät gespeichert · Zum Synchronisieren bitte mit PIN anmelden.') :'';
+        if(navigator.onLine&&pending.length&&!sync.saving){
+          var retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent=sync.accessCode?'Jetzt synchronisieren':'Anmelden';
+          retry.onclick=sync.accessCode?saveRemoteEntries:lockAccess;
+          notice.appendChild(retry);
+        }
+        if(sync.loaded&&sync.person)setStatus(sync.storageError?'Nicht gespeichert':sync.conflicts.length?'Änderungen vergleichen':sync.saving?'Synchronisiere …':pending.length?'Auf Gerät gespeichert · '+pending.length+' offen':!navigator.onLine?'Offline · auf Gerät gespeichert':'Gespeichert');
+        renderConflicts();
+      }
+
+      function renderConflicts() {
+        var host=document.getElementById('syncConflicts');host.hidden=!sync.conflicts.length;host.textContent='';
+        if(!sync.conflicts.length)return;
+        var title=document.createElement('strong');title.textContent='Dieser Tag wurde auch auf einem anderen Gerät geändert. Welche Angaben sollen gelten?';host.appendChild(title);
+        sync.conflicts.forEach(function(conflict){
+          var pending=offlineData.pending(sync.person.id).find(function(c){return c.entry.work_date===conflict.work_date;});
+          if(!pending)return;
+          var row=document.createElement('div'),text=document.createElement('p');
+          function describe(e){return e?(e.unit_one_count||0)+' × '+e.unit_one_minutes+' min / '+(e.unit_two_count||0)+' × '+e.unit_two_minutes+' min · '+(e.note||'Keine Notiz'):'Kein Eintrag';}
+          text.textContent=formatDateInput(conflict.work_date)+' · Auf diesem Gerät: '+describe(pending.entry)+' · Online: '+describe(conflict.remote);row.appendChild(text);
+          [true,false].forEach(function(keepLocal){
+            var button=document.createElement('button');button.type='button';button.className='btn';button.textContent=keepLocal?'Meine Angaben behalten':'Online-Angaben übernehmen';
+            button.onclick=function(){
+              offlineData.resolve(sync.person.id,conflict.work_date,conflict.remote,keepLocal);
+              if(conflict.remote)mergeRemoteEntries([conflict.remote]);else delete state.entries[conflict.work_date];
+              overlayPending();sync.conflicts=sync.conflicts.filter(function(c){return c.work_date!==conflict.work_date;});
+              rememberOffline();render();renderConnection();if(!sync.conflicts.length)scheduleRemoteSave();
+            };row.appendChild(button);
+          });host.appendChild(row);
+        });
+      }
+
       function lockAccess() {
+        clearTimeout(sync.saveTimer);
+        offlineData.deactivate();
         sync.accessCode = "";
         sync.role = null;
         sync.loaded = false;
@@ -1286,13 +1421,17 @@
         state.entries = {};
         sessionStorage.removeItem(accessStorageKey);
         els.accessCode.value = "";
-        els.personName.value = localStorage.getItem(lastNameKey) || "";
+        els.personName.value = "";
         state.name = "";
+        state.worktime = {rules:[]};
+        localStorage.removeItem(lastNameKey);
+        sync.conflicts = [];
         resetChefView();
         saveState();
         render();
         setAccessStatus("Gesperrt. Anzeige wurde geleert. Bitte Zugangscode eingeben.");
         setLockedState();
+        renderConnection();
       }
 
       async function loadPersonData() {
@@ -1340,11 +1479,16 @@
           localStorage.setItem(lastNameKey, state.name);
           state.entries = {};
           mergeRemoteEntries(result.entries || []);
+          overlayPending();
+          rememberOffline();
+          offlineData.activate(sync.person.id);
           hydrateForm();
           saveState();
           render();
           setStatus("Geladen");
           setLockedState();
+          renderConnection();
+          scheduleRemoteSave();
         } catch (error) {
           console.error(error);
           sync.loaded = false;
@@ -1414,7 +1558,7 @@
         var summary = result.summary || {};
         var byDate = Object.fromEntries(entries.map(function (entry) { return [entry.work_date,entry]; }));
         var totalMinutes = entries.reduce(function (sum, entry) {
-          return sum + numberOrZero(entry.unit_one_count) * numberOrZero(entry.unit_one_minutes) + numberOrZero(entry.unit_two_count) * numberOrZero(entry.unit_two_minutes);
+          return sum + signedCount(entry.unit_one_count) * numberOrZero(entry.unit_one_minutes) + signedCount(entry.unit_two_count) * numberOrZero(entry.unit_two_minutes);
         }, 0);
         var html = '<div class="chef-detail-header">'
           + '<div><p class="chef-detail-title">Details: ' + escapeHtml(person.display_name || person.displayName || "-") + '</p>'
@@ -1434,12 +1578,12 @@
         } else {
           html += '<table class="chef-table"><thead><tr><th>Datum</th><th>Einheit 1</th><th>Einheit 2</th><th>Erfasst</th><th>Soll</th><th>Saldo</th><th>Notiz</th></tr></thead><tbody>';
           entries.forEach(function (entry) {
-            var minutes = numberOrZero(entry.unit_one_count) * numberOrZero(entry.unit_one_minutes) + numberOrZero(entry.unit_two_count) * numberOrZero(entry.unit_two_minutes);
+            var minutes = signedCount(entry.unit_one_count) * numberOrZero(entry.unit_one_minutes) + signedCount(entry.unit_two_count) * numberOrZero(entry.unit_two_minutes);
             var daily = Worktime.day(byDate, result.worktime || {rules:[]}, entry.work_date, remoteEntryMinutes, toIsoDate(new Date()));
             html += '<tr>'
               + '<td>' + escapeHtml(formatDateLabel(entry.work_date)) + '</td>'
-              + '<td>' + escapeHtml(entry.unit_one_name || "Einheit 1") + ': ' + String(numberOrZero(entry.unit_one_count)) + ' × ' + String(numberOrZero(entry.unit_one_minutes)) + ' min</td>'
-              + '<td>' + escapeHtml(entry.unit_two_name || "Einheit 2") + ': ' + String(numberOrZero(entry.unit_two_count)) + ' × ' + String(numberOrZero(entry.unit_two_minutes)) + ' min</td>'
+              + '<td>' + escapeHtml(entry.unit_one_name || "Einheit 1") + ': ' + String(signedCount(entry.unit_one_count)) + ' × ' + String(numberOrZero(entry.unit_one_minutes)) + ' min</td>'
+              + '<td>' + escapeHtml(entry.unit_two_name || "Einheit 2") + ': ' + String(signedCount(entry.unit_two_count)) + ' × ' + String(numberOrZero(entry.unit_two_minutes)) + ' min</td>'
               + '<td>' + (daily.future ? 'Geplant' : escapeHtml(formatHours(daily.actual)) + ' h') + '</td>'
               + '<td>' + (daily.target == null ? '–' : formatHours(daily.target) + ' h') + '</td>'
               + '<td>' + escapeHtml(daily.balance == null ? '–' : signedHours(daily.balance)) + '</td>'
@@ -1477,7 +1621,7 @@
       }
 
       function remoteEntryMinutes(entry) {
-        return numberOrZero(entry.unit_one_count) * numberOrZero(entry.unit_one_minutes) + numberOrZero(entry.unit_two_count) * numberOrZero(entry.unit_two_minutes);
+        return signedCount(entry.unit_one_count) * numberOrZero(entry.unit_one_minutes) + signedCount(entry.unit_two_count) * numberOrZero(entry.unit_two_minutes);
       }
 
       function syncFormState() {
@@ -1510,7 +1654,10 @@
 
       function render() {
         var viewRange = getMonthRange(parseIsoDate(state.viewMonth));
-        var days = getDaysBetween(viewRange.start, viewRange.end);
+        var tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate()+1);
+        var lastVisibleDay = toIsoDate(tomorrow);
+        var days = getDaysBetween(viewRange.start, viewRange.end).filter(function(iso){return iso<=lastVisibleDay;});
         var totals = { unitOne: 0, unitTwo: 0, minutes: 0 };
 
         els.unitOneHeader.textContent = state.unitOneName + " (" + state.unitOneMinutes + " min)";
@@ -1523,10 +1670,10 @@
           var emptyCell = document.createElement("td");
           emptyCell.colSpan = 5;
           emptyCell.className = "empty";
-          emptyCell.textContent = "Kein Zeitraum gewählt";
+          emptyCell.textContent = "Für diesen Monat sind noch keine Tage sichtbar.";
           emptyRow.appendChild(emptyCell);
           els.entryRows.appendChild(emptyRow);
-          els.mobileRows.innerHTML = '<div class="empty panel">Kein Zeitraum gewählt</div>';
+          els.mobileRows.innerHTML = '<div class="empty panel">Für diesen Monat sind noch keine Tage sichtbar.</div>';
           renderSummary(totals);
           setLockedState();
           return;
@@ -1677,7 +1824,7 @@
       }
 
       function meaningfulDates() {
-        return Object.keys(state.entries).filter(function (day) { var e = state.entries[day]; return e.unitOne > 0 || e.unitTwo > 0 || e.note; }).sort();
+        return Object.keys(state.entries).filter(function (day) { var e = state.entries[day]; return signedCount(e.unitOne)!==0 || signedCount(e.unitTwo)!==0 || e.note; }).sort();
       }
 
       function initWorktime() {
@@ -1767,6 +1914,7 @@
         };
         byId('confirmWorktime').onclick = async function () {
           if (!pending) return;
+          if(!offlinePreview&&!navigator.onLine){byId('worktimeError').textContent='Arbeitszeit-Einstellungen bitte mit Internet speichern. Tageseinträge können Sie offline erfassen.';return;}
           var proposal = pending, personId = sync.person && sync.person.id;
           var controls = Array.from(byId('worktimeForm').querySelectorAll('input,select,button'));
           controls.forEach(function (control) { control.disabled = true; });
@@ -1780,6 +1928,7 @@
             if (!sync.person || sync.person.id !== personId) return;
             if (!worktime || !Array.isArray(worktime.rules)) throw new Error('Einstellungen konnten nicht bestätigt werden.');
             state.worktime = worktime; pending = null;
+            rememberOffline();
             saveState(); render(); byId('worktimeEditor').hidden = true; setStatus('Gespeichert');
           } catch (error) {
             byId('worktimeError').textContent = error.status === 409 ? 'Die Einstellungen wurden auf einem anderen Gerät geändert. Bitte aktuellen Stand laden und die Änderung erneut eingeben.' : 'Speichern fehlgeschlagen: ' + error.message;
@@ -1905,10 +2054,15 @@
         els.summaryHours.textContent = balance;
         els.summaryPeriodHours.textContent = total.balance === null ? 'Unvollständig' : signedHours(total.balance);
         els.stickyBalanceHours.textContent = balance;
+        els.summaryHours.classList.toggle('negative-balance',row.balance!==null&&row.balance<0);
+        els.summaryPeriodHours.classList.toggle('negative-balance',total.balance!==null&&total.balance<0);
+        els.stickyBalanceHours.classList.toggle('negative-balance',row.balance!==null&&row.balance<0);
         var caption = (work ? (current ? 'Saldo bisher' : 'Saldo') : 'Überstunden') + ' · ' + monthFormatter.format(parseIsoDate(state.viewMonth));
+        if(!work&&row.balance!==null&&row.balance<0)caption+=' · im Minus';
         els.stickyBalanceLabel.textContent = caption; els.stickyBalance.setAttribute('aria-label', caption);
         var hint = document.getElementById('worktimeHint');
         hint.textContent = !row.mode ? 'Einrichtung fehlt. Bitte zuerst die Erfassungsart festlegen.' : work && row.target === null ? 'Sollstunden fehlen. Jetzt festlegen.' : work ? (row.balance < 0 ? 'Unter Soll. ' : '') + (current ? 'Saldo bisher: Das vollständige Monatssoll wird berücksichtigt.' : 'Monatssaldo aus erfasster Arbeitszeit und Sollstunden.') : 'Erfasste Stunden zählen direkt als Überstunden.';
+        if(!work&&row.mode){hint.textContent+=' Für Stundenabbau negative Einheiten eingeben.';if(total.balance!==null&&total.balance<0)hint.textContent+=' Der Überstundenstand im Gesamtzeitraum ist im Minus.';}
         document.getElementById('editWorktime').textContent = !row.mode || (work && row.target === null) ? 'Jetzt festlegen' : 'Einstellungen';
         if (total.balance === null) hint.textContent += ' Der Gesamtzeitraum enthält Monate ohne vollständige Einrichtung.';
         var activeRule = Worktime.ruleFor(settings, month);
@@ -1931,6 +2085,8 @@
         var input = document.createElement("input");
         var plus = document.createElement("button");
         var futureDate = isFutureDate(iso);
+        var rule=Worktime.ruleFor(state.worktime,iso.slice(0,7));
+        var minimum=rule&&rule.mode==='overtime'?-999:0;
 
         wrapper.className = "count-control";
         minus.type = "button";
@@ -1942,9 +2098,10 @@
         plus.title = "Erhöhen";
         plus.dataset.futureDate = String(futureDate);
         input.type = "number";
-        input.min = "0";
+        input.min = String(minimum);
+        input.max = '999';
         input.step = "1";
-        input.inputMode = "numeric";
+        input.inputMode = minimum<0?'text':'numeric';
         input.value = value;
         input.dataset.futureDate = String(futureDate);
         minus.disabled = futureDate;
@@ -1954,15 +2111,17 @@
         updatePositiveInput(input);
 
         minus.addEventListener("click", function () {
-          updateEntry(iso, field, Math.max(0, numberOrZero(input.value) - 1));
+          updateEntry(iso, field, Math.max(minimum, signedCount(input.value) - 1));
         });
         plus.addEventListener("click", function () {
-          updateEntry(iso, field, numberOrZero(input.value) + 1);
+          updateEntry(iso, field, Math.max(minimum,Math.min(999, signedCount(input.value) + 1)));
         });
         input.addEventListener("input", function () {
           updatePositiveInput(input);
-          updateEntry(iso, field, numberOrZero(input.value));
+          if(input.value==='')return;
+          updateEntry(iso, field, Math.max(minimum,Math.min(999,signedCount(input.value))));
         });
+        input.addEventListener('blur',function(){if(input.value==='')updateEntry(iso,field,0);});
 
         wrapper.appendChild(minus);
         wrapper.appendChild(input);
@@ -1980,7 +2139,9 @@
         input.addEventListener("input", function () {
           if (isFutureDate(iso)) return;
           ensureEntry(iso);
+          var previous=state.entries[iso].note;
           state.entries[iso].note = input.value;
+          if(!queueEntry(iso)){state.entries[iso].note=previous;input.value=previous;return;}
           saveState();
           scheduleRemoteSave();
         });
@@ -2010,13 +2171,16 @@
       function updateEntry(iso, field, value) {
         if (isFutureDate(iso)) return;
         ensureEntry(iso);
+        var previous=Object.assign({},state.entries[iso]);
         state.entries[iso][field] = value;
         stampEntrySettings(state.entries[iso]);
+        if(!queueEntry(iso)){state.entries[iso]=previous;render();return;}
         saveAndRender();
       }
 
       function updatePositiveInput(input) {
         input.classList.toggle("positive-value", numberOrZero(input.value) > 0);
+        input.classList.toggle('negative-value',signedCount(input.value)<0);
       }
 
       function saveAndRender() {
@@ -2027,42 +2191,46 @@
 
       function scheduleRemoteSave() {
         clearTimeout(sync.saveTimer);
-        if (!sync.loaded || !sync.person || !sync.accessCode) return;
-        setStatus('Speichern …');
-        sync.saveTimer = setTimeout(saveRemoteEntries, 700);
+        if (offlinePreview || !sync.loaded || !sync.person) return;
+        renderConnection();
+        if (navigator.onLine && sync.accessCode && !sync.conflicts.length) sync.saveTimer = setTimeout(saveRemoteEntries, 700);
       }
 
       async function saveRemoteEntries() {
-        if (!sync.loaded || !sync.person || !sync.accessCode) return;
-        var viewRange = getMonthRange(parseIsoDate(state.viewMonth));
-        var today = toIsoDate(new Date());
-        var saveEnd = viewRange.end < today ? viewRange.end : today;
-        var entries = getDaysBetween(viewRange.start, saveEnd).map(function (iso) {
-          ensureEntry(iso);
-          var entry = state.entries[iso];
-          return {
-            work_date: iso,
-            unit_one_count: entry.unitOne,
-            unit_two_count: entry.unitTwo,
-            unit_one_name: entry.unitOneName || state.unitOneName,
-            unit_one_minutes: entry.unitOneMinutes == null ? state.unitOneMinutes : entry.unitOneMinutes,
-            unit_two_name: entry.unitTwoName || state.unitTwoName,
-            unit_two_minutes: entry.unitTwoMinutes == null ? state.unitTwoMinutes : entry.unitTwoMinutes,
-            note: entry.note || "",
-            version: entry.version || 1
-          };
-        });
-        if (!entries.length) return;
-
-        setStatus("Synchronisiere ...");
+        if (offlinePreview || !navigator.onLine || sync.saving || !sync.loaded || !sync.person || !sync.accessCode || sync.conflicts.length) return;
+        var person = sync.person, name = state.name;
+        var changes = offlineData.pending(person.id).slice(0,370);
+        if (!changes.length) { renderConnection(); return; }
+        sync.saving = true;
+        setStatus('Synchronisiere …');
         try {
-          var result = await callSync("saveEntries", { displayName: state.name, entries: entries });
+          var result = await callSync('syncEntries', {displayName:name,changes:changes});
+          offlineData.acknowledge(person.id,changes,result.entries || []);
+          if (!sync.person || sync.person.id !== person.id) return;
           mergeRemoteEntries(result.entries || []);
+          if(result.worktime)state.worktime=result.worktime;
+          // A receipt may acknowledge an older write after a lost response.
+          // Refresh current rows separately, keeping acknowledgement versions for
+          // edits made while that write was in flight.
+          try {
+            var fresh=await callSync('loadPerson',{displayName:name});
+            if(!sync.person||sync.person.id!==person.id)return;
+            mergeRemoteEntries(fresh.entries||[]);
+            state.worktime=fresh.worktime||state.worktime;
+          }catch(refreshError){/* Outbox is already durable; refresh on next login. */}
+          overlayPending();
+          rememberOffline();
           saveState();
-          setStatus("Gespeichert");
+          // Do not redraw during typing; values in edited fields are already current.
+          renderWorktimeSummary();
         } catch (error) {
-          console.error(error);
-          setStatus("Speichern fehlgeschlagen");
+          if (!sync.person || sync.person.id !== person.id) return;
+          if (error.status === 409 && error.payload && Array.isArray(error.payload.conflicts)) sync.conflicts=error.payload.conflicts;
+          if(error.status===401){sync.accessCode='';sessionStorage.removeItem(accessStorageKey);}
+          setStatus(error.status===409 ? 'Änderungen vergleichen' : 'Auf Gerät gespeichert · Synchronisierung offen');
+        } finally {
+          sync.saving = false;
+          renderConnection();
         }
       }
 
@@ -2071,7 +2239,8 @@
         if (offlinePreview) storedState.entries = state.entries || {};
         else delete storedState.worktime;
         localStorage.setItem(storageKey, JSON.stringify(storedState));
-        setStatus("Gespeichert");
+        if (!offlinePreview && sync.loaded && sync.person) renderConnection();
+        else setStatus("Gespeichert");
       }
 
       function loadState() {
@@ -2092,8 +2261,8 @@
         entries.forEach(function (remote) {
           var iso = remote.work_date;
           state.entries[iso] = {
-            unitOne: numberOrZero(remote.unit_one_count),
-            unitTwo: numberOrZero(remote.unit_two_count),
+            unitOne: signedCount(remote.unit_one_count),
+            unitTwo: signedCount(remote.unit_two_count),
             unitOneName: remote.unit_one_name || state.unitOneName,
             unitOneMinutes: numberOrZero(remote.unit_one_minutes),
             unitTwoName: remote.unit_two_name || state.unitTwoName,
@@ -2117,8 +2286,8 @@
           state.entries[iso] = { unitOne: 0, unitTwo: 0, note: "" };
           stampEntrySettings(state.entries[iso]);
         }
-        state.entries[iso].unitOne = numberOrZero(state.entries[iso].unitOne);
-        state.entries[iso].unitTwo = numberOrZero(state.entries[iso].unitTwo);
+        state.entries[iso].unitOne = signedCount(state.entries[iso].unitOne);
+        state.entries[iso].unitTwo = signedCount(state.entries[iso].unitTwo);
         state.entries[iso].note = state.entries[iso].note || "";
         // Fill missing metadata without replacing minutes already stored on an entry.
         var entry = state.entries[iso];
@@ -2138,7 +2307,7 @@
       function calculateEntryMinutes(entry) {
         var oneMinutes = numberOrZero(entry.unitOneMinutes == null ? state.unitOneMinutes : entry.unitOneMinutes);
         var twoMinutes = numberOrZero(entry.unitTwoMinutes == null ? state.unitTwoMinutes : entry.unitTwoMinutes);
-        return numberOrZero(entry.unitOne) * oneMinutes + numberOrZero(entry.unitTwo) * twoMinutes;
+        return signedCount(entry.unitOne) * oneMinutes + signedCount(entry.unitTwo) * twoMinutes;
       }
 
       function shiftMonth(direction) {
@@ -2190,7 +2359,7 @@
         if (!response.ok) {
           var message = data.error || "Supabase request failed";
           if (data.status === "missing" && data.displayName) message = "Name nicht gefunden: " + data.displayName;
-          var error = new Error(message); error.status = response.status; throw error;
+          var error = new Error(message); error.status = response.status; error.payload=data; throw error;
         }
         return data;
       }
@@ -2210,7 +2379,7 @@
         els.lockAccess.disabled = !sync.role;
 
         document.querySelectorAll(".count-control button, .count-control input, .note-cell input, .mobile-field input").forEach(function (element) {
-          element.disabled = !canEdit || element.dataset.futureDate === "true";
+          element.disabled = !canEdit || sync.storageError || element.dataset.futureDate === "true";
         });
 
         [els.chefFrom, els.chefTo, els.chefFromPicker, els.chefToPicker].forEach(function (element) {
@@ -2289,8 +2458,13 @@
         return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
       }
 
+      function signedCount(value) {
+        var parsed=Number(value);
+        return Number.isFinite(parsed)?Math.trunc(parsed):0;
+      }
+
       function formatHours(minutes) {
-        return (numberOrZero(minutes) / 60).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return ((Number.isFinite(Number(minutes))?Number(minutes):0) / 60).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       }
 
       function loadThemePreference() {
@@ -2356,15 +2530,6 @@
         });
       }
     })();
-  </script>
-  <script>
-    if (location.protocol !== 'file:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && "serviceWorker" in navigator) {
-      window.addEventListener("load", function () {
-        navigator.serviceWorker.register("./service-worker.js").catch(function (error) {
-          console.warn("Service Worker konnte nicht registriert werden:", error);
-        });
-      });
-    }
   </script>
 </body>
 </html>

@@ -7,7 +7,7 @@ async page => {
     const c=await browser.newContext({viewport:{width:1280,height:900}});contexts.push(c);
     await c.addInitScript(({key,seed})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(seed));},{key:isolated?'zee-isolated-preview-v1':'zee-preview-v3',seed});
     const p=await c.newPage();await p.goto('http://127.0.0.1:8765/zeiterfassung.html'+(isolated?'?previewSync=1':''));
-    if(isolated){await p.fill('#accessCode','simulation-user');await p.click('#unlockAccess');}
+    if(isolated){await p.fill('#accessCode','simulation-user');await p.click('#unlockAccess');await p.click('#loadPersonData');}
     await p.locator('#toolbarPanel').waitFor({state:'visible'});return p;
   }
   async function save(p){

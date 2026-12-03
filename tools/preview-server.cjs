@@ -10,7 +10,11 @@ const ROOT = path.resolve(__dirname, '..');
 const STATIC = new Map([
   ['/', ['zeiterfassung.html', 'text/html; charset=utf-8']],
   ['/zeiterfassung.html', ['zeiterfassung.html', 'text/html; charset=utf-8']],
-  ['/worktime.js', ['worktime.js', 'text/javascript; charset=utf-8']]
+  ['/worktime.js', ['worktime.js', 'text/javascript; charset=utf-8']],
+  ['/offline-store.js', ['offline-store.js', 'text/javascript; charset=utf-8']],
+  ['/pwa.js', ['pwa.js', 'text/javascript; charset=utf-8']],
+  ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
+  ['/icons/icon-192.png', ['dist/icons/icon-192.png', 'image/png']]
 ]);
 const MAX_BODY = 250000;
 

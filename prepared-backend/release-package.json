@@ -1,19 +1,27 @@
 {
-  "releaseId": "cd12d991619b",
+  "releaseId": "ebb5c890bbfd",
   "preparedOnly": true,
   "publicationAuthorized": false,
   "files": [
     {
       "path": "index.html",
-      "sha256": "6674a4c3840c6116a7fc2479056677a25471532abec2c5dfcf8f3260a5fff248"
+      "sha256": "2608ef193fdb6102e891580529bf1895927d72b3a1aed67f94700fe0412192ff"
     },
     {
       "path": "worktime.4487bca2bbbe.js",
       "sha256": "4487bca2bbbe02fcf109d9249fc89241ced8069f7dab133c373d659aad62f7d2"
     },
     {
+      "path": "offline-store.dca7e2cc33aa.js",
+      "sha256": "dca7e2cc33aae4bda0e417b0bd126e9aadaeda09203be29a7af6b8bceeedea7e"
+    },
+    {
+      "path": "pwa.c7119b75a1d7.js",
+      "sha256": "c7119b75a1d74f4b1c087c841441957b2f7676ed4b24415adb5402397976a25d"
+    },
+    {
       "path": "manifest.webmanifest",
-      "sha256": "419919fac5c6132bf11dc861dde31ce58b82fa9426466c795f34b5b2c428ae05"
+      "sha256": "d221350ef9046fb6386e526798ae4841112297d4ac6a49862dd6092bff2a0921"
     },
     {
       "path": "icons/icon-192.png",
@@ -29,17 +37,25 @@
     },
     {
       "path": "service-worker.js",
-      "sha256": "756a0d5aa8402f18f4aa1d1b8bad0ebbd76d6b05a5b507a964162fa4e1ab1fd7"
+      "sha256": "ba51d9caa3fa1871e33cb2a2e82bc5d28e84be6d4bce89ba24b7970923431f4c"
     }
   ],
   "backend": {
     "entry": "supabase/functions/zee-sync/index.js",
-    "sha256": "fa668542e54759ba78b8769ea143515d6fc4c61244e929e8776e821a8519b651",
+    "sha256": "920847e5eb9c7f712c8e313d07a831e2d7e8200db32a4daaafe55cdda6f205cf",
     "sharedCalculationSha256": "4487bca2bbbe02fcf109d9249fc89241ced8069f7dab133c373d659aad62f7d2",
     "migrations": [
       {
         "path": "supabase/migrations/20261202135421_add_worktime_settings.sql",
         "sha256": "a7372d95a6cb580ebf098151c9e9b8bde670fb9ba91d5658fb4db4310ee3db19"
+      },
+      {
+        "path": "supabase/migrations/20261203120000_add_offline_entry_sync.sql",
+        "sha256": "b8e5042a42d087b766aaab8f033bdaa1f80daeb0c630bca50055330fc707e37b"
+      },
+      {
+        "path": "supabase/migrations/20261203123000_allow_negative_overtime_counts.sql",
+        "sha256": "4a2f3060ac67ee147a37d021707715e433dceb609d67267aa7ff13adcca54c1c"
       }
     ]
   }

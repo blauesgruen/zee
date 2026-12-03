@@ -23,6 +23,7 @@ Deno.serve(async (req) => {
     if (action === "resolvePerson") return await resolvePerson(String(body.displayName || ""), Boolean(body.create));
     if (action === "loadPerson") return await loadPerson(String(body.displayName || ""));
     if (action === "saveEntries") return await saveEntries(String(body.displayName || ""), Array.isArray(body.entries) ? body.entries : []);
+    if (action === "syncEntries") return await syncEntries(String(body.displayName || ""), Array.isArray(body.changes) ? body.changes : []);
     if (action === "saveWorktime") return await saveWorktime(String(body.displayName || ""), body.rules, body.expectedRevision);
     if (action === "chefOverview") {
       if (role !== "chef") return reply({ error: "Chef access required" }, 403);
@@ -153,11 +154,61 @@ async function saveEntries(displayName, entries) {
     if (row.work_date > today) throw Object.assign(new Error("Future work entries are not allowed"), { status: 400 });
     return row;
   });
+  const settings = await loadWorktimeSettings(resolved.person.id);
+  for (const row of rows) assertCountsAllowed(row, settings);
   if (rows.length) {
     await dbSend("/time_entries?on_conflict=person_id,work_date", "POST", rows, { Prefer: "resolution=merge-duplicates,return=representation" });
   }
   const saved = await dbGet(`/time_entries?person_id=eq.${resolved.person.id}&select=id,work_date,unit_one_count,unit_two_count,unit_one_name,unit_one_minutes,unit_two_name,unit_two_minutes,note,updated_at,version&order=work_date.asc`);
   return reply({ status: "saved", person: resolved.person, entries: saved });
+}
+
+async function syncEntries(displayName, changes) {
+  if (!Array.isArray(changes) || changes.length > 370) return reply({ error: "Invalid changes" }, 400);
+  const resolved = await resolvePersonData(displayName);
+  if (!resolved.person) return reply({ error: "Person must be created before syncing", ...resolved.payload }, 409);
+  const today = berlinToday();
+  const settings = await loadWorktimeSettings(resolved.person.id);
+  const dates = new Set(), mutations = new Set();
+  let normalized;
+  try {
+    normalized = changes.map((change) => {
+      if (!change || typeof change !== "object" || Array.isArray(change)) throw new Error("Invalid change");
+      const entry = sanitizeEntry(resolved.person.id, change.entry);
+      if (entry.work_date > today) throw Object.assign(new Error("Future work entries are not allowed"), { status: 400 });
+      assertCountsAllowed(entry, settings);
+      if (dates.has(entry.work_date)) throw new Error("Duplicate work date in batch");
+      dates.add(entry.work_date);
+      const baseVersion = change.baseVersion;
+      if (!Number.isSafeInteger(baseVersion) || baseVersion < 0 || baseVersion > 2147483647) throw new Error("Invalid base version");
+      const mutationId = String(change.mutationId || "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(mutationId)) throw new Error("Invalid mutation id");
+      if (mutations.has(mutationId)) throw new Error("Duplicate mutation id");
+      mutations.add(mutationId);
+      const { person_id, ...safeEntry } = entry;
+      return { entry: safeEntry, baseVersion, mutationId };
+    });
+  } catch (error) {
+    return reply({ error: error.message }, error.status || 400);
+  }
+  let data;
+  try {
+    data = await dbSend("/rpc/sync_time_entries", "POST", {
+      p_person_id: resolved.person.id, p_changes: normalized
+    }, {});
+  } catch (error) {
+    if (!(error && (error.code === "PT409" || error.status === 409))) throw error;
+    const dates = normalized.map((change) => change.entry.work_date);
+    const remote = await dbGet(`/time_entries?person_id=eq.${encodeURIComponent(resolved.person.id)}&work_date=in.(${dates.join(",")})&select=id,work_date,unit_one_count,unit_two_count,unit_one_name,unit_one_minutes,unit_two_name,unit_two_minutes,note,updated_at,version`);
+    const byDate = new Map(remote.map((entry) => [entry.work_date, entry]));
+    return reply({ error: "Entry conflict", conflicts: normalized.map((change) => ({
+      work_date: change.entry.work_date, remote: byDate.get(change.entry.work_date) || null,
+      baseVersion: change.baseVersion, mutationId: change.mutationId
+    })) }, 409);
+  }
+  const result = Array.isArray(data) ? data[0] : data;
+  if (result && result.status === "conflict") return reply({ error: "Entry conflict", conflicts: result.conflicts || [] }, 409);
+  return reply({ status: "saved", person: resolved.person, entries: result && result.entries || [], worktime: await loadWorktimeSettings(resolved.person.id) });
 }
 
 async function resolvePersonData(displayName) {
@@ -179,8 +230,8 @@ async function chefOverview(from, to) {
     if (entry.work_date < range.from || entry.work_date > range.to) continue;
     const personId = String(entry.person_id);
     const current = totals.get(personId) || { totalMinutes: 0, totalUnits: 0 };
-    const oneCount = int(entry.unit_one_count, 0, 999);
-    const twoCount = int(entry.unit_two_count, 0, 999);
+    const oneCount = signedCount(entry.unit_one_count);
+    const twoCount = signedCount(entry.unit_two_count);
     current.totalUnits += oneCount + twoCount;
     current.totalMinutes += oneCount * int(entry.unit_one_minutes, 0, 1440) + twoCount * int(entry.unit_two_minutes, 0, 1440);
     totals.set(personId, current);
@@ -232,7 +283,7 @@ function calculatePeriod(entries, settings, range) {
   const byDate = Object.create(null);
   for (const entry of entries) byDate[entry.work_date] = entry;
   const result = engine.period(byDate, settings, range.from, range.to, (entry) =>
-    int(entry.unit_one_count, 0, 999) * int(entry.unit_one_minutes, 0, 1440) + int(entry.unit_two_count, 0, 999) * int(entry.unit_two_minutes, 0, 1440), berlinToday());
+    signedCount(entry.unit_one_count) * int(entry.unit_one_minutes, 0, 1440) + signedCount(entry.unit_two_count) * int(entry.unit_two_minutes, 0, 1440), berlinToday());
   const actualMinutes = result.rows.reduce((sum, row) => sum + row.actual, 0);
   const targetMinutes = result.balance === null ? null : actualMinutes - result.balance;
   return { actualMinutes, targetMinutes, balanceMinutes: result.balance, complete: result.balance !== null, months: result.rows };
@@ -255,14 +306,28 @@ function sanitizeEntry(personId, entry) {
   return {
     person_id: personId,
     work_date: date,
-    unit_one_count: int(entry.unit_one_count, 0, 999),
-    unit_two_count: int(entry.unit_two_count, 0, 999),
+    unit_one_count: signedCount(entry.unit_one_count),
+    unit_two_count: signedCount(entry.unit_two_count),
     unit_one_name: cleanText(entry.unit_one_name || "Einheit 1", 80),
     unit_one_minutes: int(entry.unit_one_minutes, 0, 1440),
     unit_two_name: cleanText(entry.unit_two_name || "Einheit 2", 80),
     unit_two_minutes: int(entry.unit_two_minutes, 0, 1440),
     note: cleanText(entry.note || "", 500)
   };
+}
+
+function signedCount(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.min(999, Math.max(-999, Math.floor(parsed)));
+}
+
+function assertCountsAllowed(entry, settings) {
+  if (entry.unit_one_count >= 0 && entry.unit_two_count >= 0) return;
+  const rule = globalThis.Worktime && globalThis.Worktime.ruleFor(settings, entry.work_date.slice(0, 7));
+  if (!rule || rule.mode !== "overtime") {
+    throw Object.assign(new Error("Negative unit counts are allowed only during overtime"), { status: 400 });
+  }
 }
 
 async function dbGet(path) {

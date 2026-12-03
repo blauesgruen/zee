@@ -11,7 +11,7 @@ assert.equal(release.preparedOnly,true);
 assert.equal(release.publicationAuthorized,false);
 assert.equal(read('worktime.js'),read('supabase/functions/_shared/worktime.js'));
 for(const file of release.files){
-  assert.match(file.path,/^(index\.html|service-worker\.js|manifest\.webmanifest|worktime\.[0-9a-f]{12}\.js|icons\/icon-(192|512|maskable-512)\.png)$/);
+  assert.match(file.path,/^(index\.html|service-worker\.js|manifest\.webmanifest|(?:worktime|offline-store|pwa)\.[0-9a-f]{12}\.js|icons\/icon-(192|512|maskable-512)\.png)$/);
   assert.equal(hash(fs.readFileSync(path.join(root,'dist',file.path))),file.sha256);
 }
 const html=read('dist/index.html');
@@ -41,7 +41,7 @@ const caches={
     async match(request){return store.get(keyOf(request))?.clone();}
   };}
 };
-vm.runInNewContext(worker,{URL,Promise,Error,caches,fetch:fetchAsset,self:{location:{origin},clients:{async claim(){claimed=true;}},async skipWaiting(){},addEventListener(name,fn){events[name]=fn;}}});
+vm.runInNewContext(worker,{URL,Promise,Error,caches,fetch:fetchAsset,self:{location:{origin,href:base+'service-worker.js'},clients:{async claim(){claimed=true;}},async skipWaiting(){},addEventListener(name,fn){events[name]=fn;}}});
 async function dispatch(name,event){let completion;events[name]({...event,waitUntil(p){completion=p;},respondWith(p){completion=p;}});return completion;}
 (async()=>{
   stores.set('zeiterfassung-pwa-old',new Map());stores.set('unrelated-app',new Map());
@@ -57,5 +57,6 @@ async function dispatch(name,event){let completion;events[name]({...event,waitUn
   assert.equal(hash(await(await dispatch('fetch',{request:moduleRequest})).text()),release.backend.sharedCalculationSha256);
   assert.equal(await dispatch('fetch',{request:{...moduleRequest,method:'POST'}}),undefined);
   assert.equal(await dispatch('fetch',{request:{...moduleRequest,url:'https://external.invalid/data'}}),undefined);
+  assert.equal(await dispatch('fetch',{request:{...navigation,url:origin+'/other-app/'}}),undefined,'Other apps on the same origin are not intercepted');
   console.log('Release hashes, shared code and service-worker online/offline cache checks passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
