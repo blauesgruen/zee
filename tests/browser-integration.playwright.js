@@ -29,6 +29,11 @@ async page => {
   async function commit(p) {
     await p.click('#previewWorktime');
     check(!(await p.locator('#worktimeError').innerText()),'Unexpected preview validation error');
+    if(await p.locator('#toolbarPanel').isHidden()) {
+      const impact=await p.locator('#worktimeImpact').innerText();
+      check(!/unvollständig|Erfassung offen|Bisher/.test(impact),'First setup shows an undefined previous balance');
+      check(await p.locator('#confirmWorktime').innerText()==='Einrichtung abschließen','Setup confirmation text');
+    }
     await p.click('#confirmWorktime');
     await p.locator('#worktimeEditor').waitFor({state:'hidden'});
     await selectRange(p,selectedMonths.get(p));

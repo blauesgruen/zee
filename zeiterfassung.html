@@ -734,7 +734,7 @@
     <header class="topbar">
       <h1>Zeiterfassung</h1>
       <div class="topbar-tools">
-        <div class="status" aria-live="polite"><span class="dot"></span><span id="saveStatus">V9.1 · nicht angemeldet</span></div>
+        <div class="status" aria-live="polite"><span class="dot"></span><span id="saveStatus">V9.2 · nicht angemeldet</span></div>
         <button class="theme-toggle" id="themeToggle" type="button" title="Darstellung: Automatisch" aria-label="Darstellung: Automatisch"></button>
       </div>
     </header>
@@ -916,7 +916,7 @@
       var themePreference = loadThemePreference();
       var systemThemeQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
       var syncEndpoint = isolatedSync ? '/api/sync' : "https://bmhjcocglkaqrwmtwiug.supabase.co/functions/v1/zee-sync";
-      var appVersion = "V9.1";
+      var appVersion = "V9.2";
       var dayFormatter = new Intl.DateTimeFormat("de-DE", { weekday: "short" });
       var dateFormatter = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
       var monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
@@ -1440,7 +1440,7 @@
               + '<td>' + escapeHtml(formatDateLabel(entry.work_date)) + '</td>'
               + '<td>' + escapeHtml(entry.unit_one_name || "Einheit 1") + ': ' + String(numberOrZero(entry.unit_one_count)) + ' × ' + String(numberOrZero(entry.unit_one_minutes)) + ' min</td>'
               + '<td>' + escapeHtml(entry.unit_two_name || "Einheit 2") + ': ' + String(numberOrZero(entry.unit_two_count)) + ' × ' + String(numberOrZero(entry.unit_two_minutes)) + ' min</td>'
-              + '<td>' + escapeHtml(formatHours(minutes)) + ' h</td>'
+              + '<td>' + (daily.future ? 'Geplant' : escapeHtml(formatHours(daily.actual)) + ' h') + '</td>'
               + '<td>' + (daily.target == null ? '–' : formatHours(daily.target) + ' h') + '</td>'
               + '<td>' + escapeHtml(daily.balance == null ? '–' : signedHours(daily.balance)) + '</td>'
               + '<td>' + escapeHtml(entry.note || "") + '</td>'
@@ -1536,9 +1536,11 @@
           ensureEntry(iso);
           var entry = state.entries[iso];
           var dayMinutes = calculateEntryMinutes(entry);
-          totals.unitOne += entry.unitOne;
-          totals.unitTwo += entry.unitTwo;
-          totals.minutes += dayMinutes;
+          if (!isFutureDate(iso)) {
+            totals.unitOne += entry.unitOne;
+            totals.unitTwo += entry.unitTwo;
+            totals.minutes += dayMinutes;
+          }
 
           var rule = Worktime.ruleFor(state.worktime, iso.slice(0,7));
           if (rule && rule.mode === 'work' && rule.targetMode === 'weekly' && (index === 0 || Worktime.weekBounds(iso).start === iso)) renderWeekOverview(iso);
@@ -1580,7 +1582,7 @@
 
         title.textContent = dateFormatter.format(date);
         muted.textContent = dayFormatter.format(date);
-        total.textContent = formatHours(dayMinutes) + " h";
+        total.textContent = isFutureDate(iso) ? 'Geplant' : formatHours(dayMinutes) + " h";
         var dayRule = Worktime.ruleFor(state.worktime, iso.slice(0,7));
         if (dayRule && dayRule.mode === 'work') {
           total.hidden = true;
@@ -1615,7 +1617,7 @@
         var edit = document.createElement('button'); edit.className = 'btn day-target-edit'; edit.type = 'button'; edit.textContent = 'Soll ändern';
         edit.setAttribute('aria-label', 'Sollstunden für ' + formatDateInput(iso) + ' ändern');
         edit.onclick = function () {
-          openWorktime(); document.getElementById('changeKind').value = 'correction'; updateWorktimeStart();
+          openWorktime();
           document.getElementById('targetSection').dataset.open = 'true'; updateTargetFields();
           document.getElementById('overrideDate').value = formatDateInput(iso);
           document.getElementById('overrideHours').value = result.target === null ? '' : String(result.target / 60).replace('.', ',');
@@ -1686,9 +1688,7 @@
           '<p class="worktime-note" id="worktimeHint"></p><div id="worktimeEditor" hidden>' +
           '<form id="worktimeForm"><p id="setupQuestion"></p><div class="worktime-form">' +
           '<label>Erfassung<select id="workMode" required><option value="">Bitte wählen</option><option value="work">Gesamte Arbeitszeit</option><option value="overtime">Nur Überstunden</option></select></label>' +
-          '<label id="changeKindField">Änderung<select id="changeKind"><option value="forward">Ab Monat ändern</option><option value="correction">Vergangene Angaben korrigieren</option></select></label>' +
-          '<label>Gültig ab Monat · automatisch<input id="workFrom" type="text" readonly aria-describedby="workFromHint"></label></div>' +
-          '<p class="worktime-note" id="workFromHint"></p>' +
+          '</div><p class="worktime-note">Diese Einstellung gilt für den gesamten Zeitraum. Änderungen berechnen auch frühere Monate neu. Die Tageseinträge bleiben erhalten.</p>' +
           '<p class="worktime-note" id="modeHint"></p><button class="btn primary" id="toTargets" type="button">Weiter zu Sollstunden</button>' +
           '<fieldset id="targetSection" hidden><legend>Sollstunden</legend>' +
           '<div class="worktime-form"><label>Berechnung pro<select id="calculationPeriod"><option value="daily">Tag</option><option value="weekly">Woche</option><option value="month">Monat</option></select></label><label id="periodTargetField" hidden><span id="periodTargetLabel">Sollstunden</span><input id="periodTarget" inputmode="decimal" placeholder="z. B. 40 oder 37,5"></label></div>' +
@@ -1719,7 +1719,6 @@
           try {
             var date = parseDateInput(byId('overrideDate').value);
             if (!date) throw new Error('Bitte ein gültiges Datum als TT.MM.JJ angeben.');
-            if (date.slice(0,7) < byId('workFrom').dataset.month) throw new Error('Der Tageswert liegt vor dem Gültigkeitsbeginn.');
             var minutes = readHours(byId('overrideHours').value);
             if (minutes === null) throw new Error('Bitte Sollstunden für den Tag angeben; 0 ist zulässig.');
             var existing = byId('dayOverrides').querySelector('[data-target-date="' + date + '"]');
@@ -1731,15 +1730,12 @@
           } catch (error) { byId('worktimeError').textContent = error.message; }
         };
         byId('workMode').onchange = updateTargetFields;
-        byId('changeKind').onchange = function () { updateWorktimeStart(); };
         byId('worktimeForm').addEventListener('input', function () { pending = null; byId('confirmWorktime').hidden = true; byId('worktimeImpact').textContent = ''; });
         byId('worktimeForm').onsubmit = function (event) {
           event.preventDefault();
           try {
-            var from = byId('workFrom').dataset.month, mode = byId('workMode').value;
-            if (!/^\d{4}-\d{2}$/.test(from) || !mode) throw new Error('Bitte Erfassungsart und Monat angeben.');
-            var rules = state.worktime.rules || [], existing = rules.find(function (r) { return r.from === from; });
-            if (existing && byId('changeKind').value === 'forward') throw new Error('Für diesen Monat besteht bereits eine Regel. Bitte „Vergangene Angaben korrigieren“ wählen.');
+            var mode = byId('workMode').value;
+            if (!mode) throw new Error('Bitte die Erfassungsart wählen.');
             var weekdays = {}, dayTargets = {}, calculation = byId('calculationPeriod').value;
             if (mode === 'work' && calculation === 'daily') {
               if (byId('overrideDate').value.trim() || byId('overrideHours').value.trim()) throw new Error('Den Tageswert bitte zuerst hinzufügen oder die Eingabefelder leeren.');
@@ -1756,16 +1752,10 @@
             }
             var target = mode === 'work' && calculation !== 'daily' ? readHours(byId('periodTarget').value) : null;
             if (mode === 'work' && calculation !== 'daily' && target === null) throw new Error('Bitte Sollstunden angeben; 0 ist zulässig.');
-            var rule = { from:from, mode:mode, targetMode:calculation, target:target, weekdays:weekdays, dayTargets:dayTargets };
-            pending = {rules:rules.filter(function (r) { return r.from !== from; }).concat([rule]).sort(function (a,b) { return a.from.localeCompare(b.from); })};
-            if (!rules.length) {
-              var dates = meaningfulDates();
-              var firstMonth = (dates[0] || toIsoDate(new Date())).slice(0,7);
-              var lastMonth = [toIsoDate(new Date()).slice(0,7), state.viewMonth.slice(0,7), (dates[dates.length - 1] || '').slice(0,7)].sort().pop();
-              if (from > firstMonth) throw new Error('Die erste Regel muss spätestens ab dem ersten erfassten Monat gelten.');
-              var initial = Worktime.period(state.entries, pending, from, lastMonth, calculateEntryMinutes, toIsoDate(new Date()));
-              if (initial.balance === null) throw new Error('Bitte die Sollstunden für alle Monate der Einrichtung angeben. 0 ist zulässig, ein leeres Feld gilt als fehlend.');
-            }
+            // Keep the existing sync format. One rule from the earliest supported
+            // month applies to every period, including later backdated entries.
+            var rule = { from:'0001-01', mode:mode, targetMode:calculation, target:target, weekdays:weekdays, dayTargets:dayTargets };
+            pending = {rules:[rule]};
             showWorktimeImpact(pending);
             byId('worktimeError').textContent = '';
             byId('confirmWorktime').hidden = false;
@@ -1824,28 +1814,19 @@
         var dates = meaningfulDates(), rules = (state.worktime && state.worktime.rules) || [];
         var setup = !rules.length;
         el('setupQuestion').textContent = setup ? (dates.length ? 'Was haben Sie bisher erfasst?' : 'Was möchten Sie erfassen?') : 'Arbeitszeit-Einstellungen ändern';
-        el('changeKind').value = !setup && state.viewMonth.slice(0,7) < toIsoDate(new Date()).slice(0,7) ? 'correction' : 'forward';
-        el('changeKindField').hidden = setup;
         el('targetSection').dataset.open = setup ? 'false' : 'true';
         el('worktimeImpact').textContent = ''; el('worktimeError').textContent = ''; el('confirmWorktime').hidden = true;
         el('reloadWorktime').hidden = true;
         el('worktimeEditor').hidden = false;
-        updateWorktimeStart();
+        populateWorktimeSettings();
         el('worktimePanel').scrollIntoView({block:'start', behavior:'smooth'});
         el('workMode').focus({preventScroll:true});
       }
 
-      function updateWorktimeStart() {
+      function populateWorktimeSettings() {
         var el = function (id) { return document.getElementById(id); };
-        var setup = !((state.worktime && state.worktime.rules) || []).length;
-        var dates = meaningfulDates();
-        var current = toIsoDate(new Date()).slice(0,7);
-        var correction = el('changeKind').value === 'correction';
-        var from = setup ? (dates[0] || toIsoDate(new Date())).slice(0,7) : correction ? state.viewMonth.slice(0,7) : current;
-        var rule = Worktime.ruleFor(state.worktime, from);
-        el('workFrom').dataset.month = from;
-        el('workFrom').value = monthFormatter.format(parseIsoDate(from + '-01'));
-        el('workFromHint').textContent = setup ? (dates.length ? 'Automatisch aus dem ältesten vorhandenen Eintrag ermittelt.' : 'Noch keine Einträge vorhanden: Es gilt der aktuelle Monat.') : correction ? 'Korrektur für den in der Monatsansicht ausgewählten Monat.' : 'Neue Regeln gelten ab dem aktuellen Monat.';
+        var rules = (state.worktime && state.worktime.rules) || [];
+        var rule = Worktime.ruleFor(state.worktime, state.viewMonth.slice(0,7)) || rules[0];
         el('workMode').value = rule ? rule.mode : '';
         el('calculationPeriod').value = rule && rule.targetMode === 'weekly' ? 'weekly' : rule && (rule.targetMode === 'month' || rule.targetMode === 'fixed') ? 'month' : 'daily';
         el('periodTarget').value = rule && rule.target != null ? String(rule.target / 60).replace('.', ',') : '';
@@ -1865,7 +1846,7 @@
           label.appendChild(input); host.appendChild(label);
         });
         document.getElementById('dayOverrides').textContent = '';
-        Object.keys((rule && rule.dayTargets) || {}).filter(function (date) { return date.slice(0,7) >= document.getElementById('workFrom').dataset.month; }).sort().forEach(function (date) { appendDayOverride(date, rule.dayTargets[date]); });
+        Object.keys((rule && rule.dayTargets) || {}).sort().forEach(function (date) { appendDayOverride(date, rule.dayTargets[date]); });
         document.getElementById('overrideDate').value = ''; document.getElementById('overrideHours').value = '';
       }
 
@@ -1891,21 +1872,25 @@
         document.getElementById('periodTargetLabel').textContent = calculation === 'weekly' ? 'Sollstunden pro Woche' : 'Sollstunden pro Monat';
         document.getElementById('periodTargetHint').hidden = calculation === 'daily';
         document.getElementById('periodTargetHint').textContent = calculation === 'weekly' ? 'Montag bis Sonntag. Die gesamte Woche zählt zum Monat ihres Montags. Es wird kein Tages-Soll daraus abgeleitet.' : 'Die Sollstunden gelten für den gesamten Monat. Ein Tages-Soll wird nicht daraus abgeleitet.';
-        document.getElementById('modeHint').textContent = overtime ? 'Die Einträge sind bereits Überstunden. Sollstunden werden nicht abgezogen.' : 'Die Einträge enthalten die gesamte Arbeitszeit. Monatssaldo = erfasste Stunden − Sollstunden.';
+        document.getElementById('modeHint').textContent = overtime ? 'Alle Einträge zählen direkt als Überstunden. Keine Sollstunden nötig.' : mode ? 'Für alle Einträge gilt: Arbeitszeit − Sollstunden = Saldo.' : 'Bitte wählen Sie, welche Stunden Ihre Einträge enthalten.';
       }
 
       function showWorktimeImpact(candidate) {
         var dates = meaningfulDates(), today = toIsoDate(new Date());
-        var starts = [state.startDate.slice(0,7), (dates[0] || state.startDate).slice(0,7)].concat(candidate.rules.map(function (r) { return r.from; }));
-        var ends = [state.endDate.slice(0,7), (dates[dates.length - 1] || today).slice(0,7), today.slice(0,7)].concat(candidate.rules.map(function (r) { return r.from; }));
+        var setup = !((state.worktime && state.worktime.rules) || []).length;
+        var starts = [state.startDate.slice(0,7), state.viewMonth.slice(0,7), (dates[0] || state.startDate).slice(0,7)];
+        var ends = [state.endDate.slice(0,7), state.viewMonth.slice(0,7), (dates[dates.length - 1] || today).slice(0,7), today.slice(0,7)];
         var from = starts.sort()[0], to = ends.sort().pop();
         var before = Worktime.period(state.entries, state.worktime, from, to, calculateEntryMinutes, today);
         var after = Worktime.period(state.entries, candidate, from, to, calculateEntryMinutes, today);
-        var text = function (result) { return result.balance === null ? (result.mode ? 'Sollstunden fehlen' : 'Erfassung offen') : signedHours(result.balance); };
-        var html = '<p>Vorschau aller Monate vom ersten betroffenen Monat bis zum Ende der ausgewerteten Daten. Spätere Regeln bleiben gültig. Tageseinträge werden nicht verändert.</p><table><thead><tr><th>Monat</th><th>Bisher</th><th>Danach</th></tr></thead><tbody>';
-        after.rows.forEach(function (row, index) { html += '<tr><td>' + escapeHtml(monthFormatter.format(parseIsoDate(row.month + '-01'))) + '</td><td>' + text(before.rows[index]) + '</td><td>' + text(row) + '</td></tr>'; });
-        html += '</tbody></table><p>Gesamtstand: ' + (before.balance === null ? 'unvollständig' : signedHours(before.balance)) + ' → ' + (after.balance === null ? 'unvollständig' : signedHours(after.balance)) + '</p>';
+        var text = function (result) { return result.balance === null ? (result.mode ? 'Sollstunden fehlen' : 'Erfassungsart fehlt') : signedHours(result.balance); };
+        var html = '<p>' + (setup ? 'So werden Ihre Einträge berechnet. Zum Übernehmen bitte die Einrichtung abschließen.' : 'Die neue Einstellung ersetzt die bisherigen Einstellungen für den gesamten Zeitraum. Tageseinträge bleiben unverändert.') + '</p><table><thead><tr><th>Monat</th>' + (setup ? '<th>' + (candidate.rules[0].mode === 'overtime' ? 'Überstunden' : 'Saldo') + '</th>' : '<th>Bisher</th><th>Danach</th>') + '</tr></thead><tbody>';
+        after.rows.forEach(function (row, index) { html += '<tr><td>' + escapeHtml(monthFormatter.format(parseIsoDate(row.month + '-01'))) + '</td>' + (setup ? '' : '<td>' + text(before.rows[index]) + '</td>') + '<td>' + text(row) + '</td></tr>'; });
+        var selectedBefore = Worktime.period(state.entries, state.worktime, state.startDate, state.endDate, calculateEntryMinutes, today);
+        var selectedAfter = Worktime.period(state.entries, candidate, state.startDate, state.endDate, calculateEntryMinutes, today);
+        html += '</tbody></table><p>Saldo im Gesamtzeitraum (' + formatDateInput(state.startDate) + ' – ' + formatDateInput(state.endDate) + '): ' + (setup ? '' : (selectedBefore.balance === null ? 'Bisher nicht berechenbar' : signedHours(selectedBefore.balance)) + ' → ') + (selectedAfter.balance === null ? 'Sollstunden fehlen' : signedHours(selectedAfter.balance)) + '</p>';
         document.getElementById('worktimeImpact').innerHTML = html;
+        document.getElementById('confirmWorktime').textContent = setup ? 'Einrichtung abschließen' : 'Einstellung speichern';
       }
 
       function renderWorktimeSummary() {
@@ -2135,7 +2120,12 @@
         state.entries[iso].unitOne = numberOrZero(state.entries[iso].unitOne);
         state.entries[iso].unitTwo = numberOrZero(state.entries[iso].unitTwo);
         state.entries[iso].note = state.entries[iso].note || "";
-        if (!state.entries[iso].unitOneName) stampEntrySettings(state.entries[iso]);
+        // Fill missing metadata without replacing minutes already stored on an entry.
+        var entry = state.entries[iso];
+        if (!entry.unitOneName) entry.unitOneName = state.unitOneName || 'Einheit 1';
+        if (!entry.unitTwoName) entry.unitTwoName = state.unitTwoName || 'Einheit 2';
+        if (entry.unitOneMinutes == null) entry.unitOneMinutes = numberOrZero(state.unitOneMinutes);
+        if (entry.unitTwoMinutes == null) entry.unitTwoMinutes = numberOrZero(state.unitTwoMinutes);
       }
 
       function stampEntrySettings(entry) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zeiterfassung-pwa-ff314f559313';
+const CACHE_NAME = 'zeiterfassung-pwa-cd12d991619b';
 const ASSETS = [
   "./index.html",
   "./worktime.4487bca2bbbe.js",

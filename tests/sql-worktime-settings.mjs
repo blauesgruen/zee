@@ -80,6 +80,11 @@ try {
   assert.equal(Number(serviceSave.rows[0].revision), 3, 'service_role can execute the RPC')
   await pg.exec('reset role')
 
+  const globalRule = [{ from: '0001-01', mode: 'overtime', targetMode: 'daily', target: null, weekdays: {}, dayTargets: {} }]
+  const globalSaved = await save(personA, globalRule, 3)
+  assert.deepEqual(globalSaved.rows[0].rules, globalRule, 'Existing SQL accepts one rule for the entire timeline')
+  assert.equal(Number(globalSaved.rows[0].revision), 4)
+
   await expectSqlError(save(personA, valid, 1), 'PT409', 'stale revision conflicts')
   await expectSqlError(save(personA, valid, 0), 'PT409', 'first-save duplicate conflicts')
   await expectSqlError(save(personB, [{ from: '2026-12', mode: 'work', targetMode: 'weekly', target: null }], 0),
@@ -116,13 +121,13 @@ try {
   assert.deepEqual(concurrentFirst.find(x => x.status === 'fulfilled').value.rows[0].rules, overtime,
     'overtime mode accepts a selected period without a target')
   const concurrentUpdate = await Promise.allSettled([
-    save(personA, [{ from: '2027-01', mode: 'work', targetMode: 'month', target: 1 }], 3),
-    save(personA, [{ from: '2027-02', mode: 'work', targetMode: 'month', target: 2 }], 3)
+    save(personA, [{ from: '2027-01', mode: 'work', targetMode: 'month', target: 1 }], 4),
+    save(personA, [{ from: '2027-02', mode: 'work', targetMode: 'month', target: 2 }], 4)
   ])
   assert.equal(concurrentUpdate.filter(x => x.status === 'fulfilled').length, 1,
     'only one update using the same expected revision succeeds')
   assert.equal(concurrentUpdate.filter(x => x.status === 'rejected' && x.reason.code === 'PT409').length, 1)
-  assert.equal((await pg.query('select revision from public.zee_worktime_settings where person_id=$1', [personA])).rows[0].revision, 4)
+  assert.equal((await pg.query('select revision from public.zee_worktime_settings where person_id=$1', [personA])).rows[0].revision, 5)
   assert.equal((await pg.query('select count(*) as n from public.zee_worktime_settings')).rows[0].n, 3,
     'settings are scoped by person UUID')
 

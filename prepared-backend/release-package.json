@@ -1,11 +1,11 @@
 {
-  "releaseId": "ff314f559313",
+  "releaseId": "cd12d991619b",
   "preparedOnly": true,
   "publicationAuthorized": false,
   "files": [
     {
       "path": "index.html",
-      "sha256": "41f1607cc3784afa8e9c2c12ea89c1c5e22bc5c6ccd3be7ce5aa4fd3f79658c2"
+      "sha256": "6674a4c3840c6116a7fc2479056677a25471532abec2c5dfcf8f3260a5fff248"
     },
     {
       "path": "worktime.4487bca2bbbe.js",
@@ -29,7 +29,7 @@
     },
     {
       "path": "service-worker.js",
-      "sha256": "f4c81e185ae5f9eb9fea613c2f3a385c0c41bc7825deb088b60259a0ed64c9e8"
+      "sha256": "756a0d5aa8402f18f4aa1d1b8bad0ebbd76d6b05a5b507a964162fa4e1ab1fd7"
     }
   ],
   "backend": {
