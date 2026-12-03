@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de" data-build="55e88dbc347f">
+<html lang="de" data-build="ff314f559313">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -486,6 +486,7 @@
 
     .chef-panel {
       display: grid;
+      min-width: 0;
       gap: 12px;
       padding: 14px;
       margin-bottom: 14px;
@@ -497,6 +498,9 @@
       align-items: end;
       flex-wrap: wrap;
     }
+
+    .chef-controls > .field { min-width: 0; max-width: 100%; }
+    #chefContent { min-width: 0; overflow-x: auto; }
 
     .chef-table {
       width: 100%;
@@ -630,11 +634,13 @@
     .date-picker { position: relative; min-width: 0; }
     .date-picker-button {
       display: grid; place-items: center; width: 100%; min-height: 42px;
+      background: var(--surface); cursor: pointer;
       border: 1px solid var(--line-strong); border-radius: 7px; color: var(--muted);
     }
-    .date-picker-button:focus-visible { outline: 3px solid var(--accent-soft); border-color: var(--accent); }
+    .date-picker:focus-within .date-picker-button { outline: 3px solid var(--accent-soft); border-color: var(--accent); }
     .date-picker svg { width: 18px; height: 18px; stroke: currentColor; pointer-events: none; }
-    .date-picker-input { position: absolute; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+    .date-picker-input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 42px; padding: 0; border: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+    .date-picker-input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 
     .count-control input.positive-value { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); font-weight: 800; }
 
@@ -728,7 +734,7 @@
     <header class="topbar">
       <h1>Zeiterfassung</h1>
       <div class="topbar-tools">
-        <div class="status" aria-live="polite"><span class="dot"></span><span id="saveStatus">V9 · nicht angemeldet</span></div>
+        <div class="status" aria-live="polite"><span class="dot"></span><span id="saveStatus">V9.1 · nicht angemeldet</span></div>
         <button class="theme-toggle" id="themeToggle" type="button" title="Darstellung: Automatisch" aria-label="Darstellung: Automatisch"></button>
       </div>
     </header>
@@ -779,15 +785,15 @@
           <div class="date-field">
             <input id="startDate" type="text" inputmode="numeric" maxlength="8" placeholder="TT.MM.JJ" autocomplete="off" aria-label="Startdatum, TT.MM.JJ">
             <div class="date-picker">
-              <button id="startDatePickerButton" class="date-picker-button" type="button" aria-label="Startdatum im Kalender auswählen"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></button>
-              <input id="startDatePicker" class="date-picker-input" type="date" tabindex="-1" aria-hidden="true">
+              <span class="date-picker-button" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></span>
+              <input id="startDatePicker" class="date-picker-input" type="date" aria-label="Startdatum im Kalender auswählen">
             </div>
           </div>
           <div class="date-field">
             <input id="endDate" type="text" inputmode="numeric" maxlength="8" placeholder="TT.MM.JJ" autocomplete="off" aria-label="Enddatum, TT.MM.JJ">
             <div class="date-picker">
-              <button id="endDatePickerButton" class="date-picker-button" type="button" aria-label="Enddatum im Kalender auswählen"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></button>
-              <input id="endDatePicker" class="date-picker-input" type="date" tabindex="-1" aria-hidden="true">
+              <span class="date-picker-button" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></span>
+              <input id="endDatePicker" class="date-picker-input" type="date" aria-label="Enddatum im Kalender auswählen">
             </div>
           </div>
         </div>
@@ -817,8 +823,8 @@
           <div class="date-field">
             <input id="chefFrom" type="text" inputmode="numeric" maxlength="8" placeholder="TT.MM.JJ" autocomplete="off" aria-label="Von, TT.MM.JJ">
             <div class="date-picker">
-              <button id="chefFromPickerButton" class="date-picker-button" type="button" aria-label="Startdatum im Kalender auswählen"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></button>
-              <input id="chefFromPicker" class="date-picker-input" type="date" tabindex="-1" aria-hidden="true">
+              <span class="date-picker-button" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></span>
+              <input id="chefFromPicker" class="date-picker-input" type="date" aria-label="Startdatum im Kalender auswählen">
             </div>
           </div>
         </div>
@@ -827,8 +833,8 @@
           <div class="date-field">
             <input id="chefTo" type="text" inputmode="numeric" maxlength="8" placeholder="TT.MM.JJ" autocomplete="off" aria-label="Bis, TT.MM.JJ">
             <div class="date-picker">
-              <button id="chefToPickerButton" class="date-picker-button" type="button" aria-label="Enddatum im Kalender auswählen"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></button>
-              <input id="chefToPicker" class="date-picker-input" type="date" tabindex="-1" aria-hidden="true">
+              <span class="date-picker-button" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></span>
+              <input id="chefToPicker" class="date-picker-input" type="date" aria-label="Enddatum im Kalender auswählen">
             </div>
           </div>
         </div>
@@ -910,25 +916,28 @@
       var themePreference = loadThemePreference();
       var systemThemeQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
       var syncEndpoint = isolatedSync ? '/api/sync' : "https://bmhjcocglkaqrwmtwiug.supabase.co/functions/v1/zee-sync";
-      var appVersion = "V9";
+      var appVersion = "V9.1";
       var dayFormatter = new Intl.DateTimeFormat("de-DE", { weekday: "short" });
       var dateFormatter = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
       var monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
 
       var defaultRange = getCurrentMonthRange();
+      var defaultYearRange = getCurrentYearRange();
       var state = loadState() || {
         name: "",
         unitOneName: "Einheit 1",
         unitOneMinutes: 25,
         unitTwoName: "Einheit 2",
         unitTwoMinutes: 60,
-        startDate: defaultRange.start,
-        endDate: defaultRange.end,
+        startDate: defaultYearRange.start,
+        endDate: defaultYearRange.end,
         viewMonth: defaultRange.start,
         entries: {}
       };
       if (!/^\d{4}-\d{2}-\d{2}$/.test(state.viewMonth || "")) state.viewMonth = state.startDate || defaultRange.start;
       state.viewMonth = getMonthRange(parseIsoDate(state.viewMonth)).start;
+      state.startDate = defaultYearRange.start;
+      state.endDate = defaultYearRange.end;
 
       var sync = {
         accessCode: offlinePreview ? "" : (sessionStorage.getItem(accessStorageKey) || ""),
@@ -956,8 +965,6 @@
         chefTo: document.getElementById("chefTo"),
         chefFromPicker: document.getElementById("chefFromPicker"),
         chefToPicker: document.getElementById("chefToPicker"),
-        chefFromPickerButton: document.getElementById("chefFromPickerButton"),
-        chefToPickerButton: document.getElementById("chefToPickerButton"),
         chefRefresh: document.getElementById("chefRefresh"),
         chefExport: document.getElementById("chefExport"),
         chefContent: document.getElementById("chefContent"),
@@ -971,8 +978,6 @@
         endDate: document.getElementById("endDate"),
         startDatePicker: document.getElementById("startDatePicker"),
         endDatePicker: document.getElementById("endDatePicker"),
-        startDatePickerButton: document.getElementById("startDatePickerButton"),
-        endDatePickerButton: document.getElementById("endDatePickerButton"),
         saveStatus: document.getElementById("saveStatus"),
         themeToggle: document.getElementById("themeToggle"),
         unitOneHeader: document.getElementById("unitOneHeader"),
@@ -1174,22 +1179,20 @@
         });
 
         ["startDate", "endDate"].forEach(function (key) {
-          els[key].addEventListener("input", function () { syncFormState(); saveAndRender(); });
+          els[key].addEventListener("input", function () { syncFormState(); saveState(); render(); });
           els[key].addEventListener("blur", function () {
             var parsedDate = parseDateInput(els[key].value);
             els[key].value = parsedDate ? formatDateInput(parsedDate) : formatDateInput(state[key]);
           });
-          els[key + "PickerButton"].addEventListener("click", function () { openDatePicker(els[key + "Picker"]); });
           els[key + "Picker"].addEventListener("change", function () {
             if (!els[key + "Picker"].value) return;
             els[key].value = formatDateInput(els[key + "Picker"].value);
             syncFormState();
-            saveAndRender();
+            saveState(); render();
           });
         });
 
         ["chefFrom", "chefTo"].forEach(function (key) {
-          els[key + "PickerButton"].addEventListener("click", function () { openDatePicker(els[key + "Picker"]); });
           els[key].addEventListener("blur", function () {
             var parsedDate = parseDateInput(els[key].value);
             if (parsedDate) els[key].value = formatDateInput(parsedDate);
@@ -1488,13 +1491,13 @@
         if (startDate) {
           state.startDate = getMonthRange(parseIsoDate(startDate)).start;
           els.startDate.value = formatDateInput(state.startDate);
-          els.startDatePicker.value = startDate;
+          els.startDatePicker.value = state.startDate;
 
         }
         if (endDate) {
           state.endDate = getMonthRange(parseIsoDate(endDate)).end;
           els.endDate.value = formatDateInput(state.endDate);
-          els.endDatePicker.value = endDate;
+          els.endDatePicker.value = state.endDate;
         }
         localStorage.setItem(lastNameKey, state.name);
 
@@ -1801,7 +1804,7 @@
           state.name = mode === 'empty' ? 'Beispiel ohne Daten' : mode === 'work' ? 'Beispiel Arbeitszeit' : 'Beispiel Überstunden';
           state.entries = {}; state.worktime = { rules:[] };
           if (mode !== 'empty') state.entries[month] = { unitOne:0, unitTwo:mode === 'work' ? 170 : 10, unitOneMinutes:25, unitTwoMinutes:60, note:'' };
-          state.startDate = month; state.endDate = getCurrentMonthRange().end; state.viewMonth = month;
+          state.startDate = defaultYearRange.start; state.endDate = defaultYearRange.end; state.viewMonth = month;
           sync.person = {id:'local-preview', display_name:state.name}; sync.role = 'user'; sync.loaded = true;
           hydrateForm(); saveState(); render(); openWorktime();
         };
@@ -2040,6 +2043,7 @@
       function scheduleRemoteSave() {
         clearTimeout(sync.saveTimer);
         if (!sync.loaded || !sync.person || !sync.accessCode) return;
+        setStatus('Speichern …');
         sync.saveTimer = setTimeout(saveRemoteEntries, 700);
       }
 
@@ -2082,7 +2086,7 @@
         if (offlinePreview) storedState.entries = state.entries || {};
         else delete storedState.worktime;
         localStorage.setItem(storageKey, JSON.stringify(storedState));
-        setStatus(offlinePreview ? "Gespeichert" : "Speichern …");
+        setStatus("Gespeichert");
       }
 
       function loadState() {
@@ -2207,7 +2211,7 @@
         var personLoaded = Boolean(sync.loaded && sync.person);
         var canEdit = isUser && personLoaded;
 
-        [els.unitOneName, els.unitOneMinutes, els.unitTwoName, els.unitTwoMinutes, els.startDate, els.endDate, els.startDatePickerButton, els.startDatePicker, els.endDatePickerButton, els.endDatePicker, els.prevMonth, els.currentMonth, els.nextMonth, els.exportData, els.importData, els.printPage].forEach(function (element) {
+        [els.unitOneName, els.unitOneMinutes, els.unitTwoName, els.unitTwoMinutes, els.startDate, els.endDate, els.startDatePicker, els.endDatePicker, els.prevMonth, els.currentMonth, els.nextMonth, els.exportData, els.importData, els.printPage].forEach(function (element) {
           element.disabled = !canEdit;
         });
 
@@ -2219,7 +2223,7 @@
           element.disabled = !canEdit || element.dataset.futureDate === "true";
         });
 
-        [els.chefFrom, els.chefTo, els.chefFromPickerButton, els.chefToPickerButton, els.chefFromPicker, els.chefToPicker].forEach(function (element) {
+        [els.chefFrom, els.chefTo, els.chefFromPicker, els.chefToPicker].forEach(function (element) {
           element.disabled = !isChef;
         });
         els.chefRefresh.disabled = !isChef;
@@ -2236,6 +2240,10 @@
       }
 
       function getCurrentMonthRange() { return getMonthRange(new Date()); }
+      function getCurrentYearRange() {
+        var year = new Date().getFullYear();
+        return {start:year + '-01-01',end:year + '-12-31'};
+      }
 
       function isFutureDate(iso) {
         return iso > toIsoDate(new Date());
@@ -2284,18 +2292,6 @@
 
       function formatDateInput(iso) {
         return dateFormatter.format(parseIsoDate(iso));
-      }
-
-      function openDatePicker(input) {
-        if (typeof input.showPicker === "function") {
-          try {
-            input.showPicker();
-            return;
-          } catch (error) {
-            // Fall back to the native input click behavior.
-          }
-        }
-        input.click();
       }
 
       function numberOrZero(value) {

@@ -1,0 +1,46 @@
+{
+  "releaseId": "ff314f559313",
+  "preparedOnly": true,
+  "publicationAuthorized": false,
+  "files": [
+    {
+      "path": "index.html",
+      "sha256": "41f1607cc3784afa8e9c2c12ea89c1c5e22bc5c6ccd3be7ce5aa4fd3f79658c2"
+    },
+    {
+      "path": "worktime.4487bca2bbbe.js",
+      "sha256": "4487bca2bbbe02fcf109d9249fc89241ced8069f7dab133c373d659aad62f7d2"
+    },
+    {
+      "path": "manifest.webmanifest",
+      "sha256": "419919fac5c6132bf11dc861dde31ce58b82fa9426466c795f34b5b2c428ae05"
+    },
+    {
+      "path": "icons/icon-192.png",
+      "sha256": "e6be67387064b81e74fce54f0857560bdbd951813b97134f19a4249d0f119ba7"
+    },
+    {
+      "path": "icons/icon-512.png",
+      "sha256": "cf533a1aa6a05633fda311242274863670adc6e55fba9c20671df9cca18a9115"
+    },
+    {
+      "path": "icons/icon-maskable-512.png",
+      "sha256": "d3150ee15f76927314fadc09b8bc09331b209a29c4e8d425b654d9cd27a989de"
+    },
+    {
+      "path": "service-worker.js",
+      "sha256": "f4c81e185ae5f9eb9fea613c2f3a385c0c41bc7825deb088b60259a0ed64c9e8"
+    }
+  ],
+  "backend": {
+    "entry": "supabase/functions/zee-sync/index.js",
+    "sha256": "fa668542e54759ba78b8769ea143515d6fc4c61244e929e8776e821a8519b651",
+    "sharedCalculationSha256": "4487bca2bbbe02fcf109d9249fc89241ced8069f7dab133c373d659aad62f7d2",
+    "migrations": [
+      {
+        "path": "supabase/migrations/20261202135421_add_worktime_settings.sql",
+        "sha256": "a7372d95a6cb580ebf098151c9e9b8bde670fb9ba91d5658fb4db4310ee3db19"
+      }
+    ]
+  }
+}
